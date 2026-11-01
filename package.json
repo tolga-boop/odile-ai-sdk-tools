@@ -1,5 +1,5 @@
 {
-  "name": "@odilelabs/ai-sdk-tools",
+  "name": "odile-ai-sdk-tools",
   "version": "0.1.0",
   "description": "Odile Direct tools for the Vercel AI SDK",
   "type": "module",

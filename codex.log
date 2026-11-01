@@ -1,0 +1,5 @@
+Built the package and wrote [RESULT.md](/Users/tolgaworkstation/Developer/odile-ai-sdk-tools/RESULT.md). TypeScript checks passed, and all **13 offline tests passed**.
+
+The commit remains undone: the sandbox denied creation of `.git/index.lock`. RESULT.md contains the exact staging and commit commands, plus publishing instructions. The automatic command review also rejected cleanup of the temporary `.npm-cache/` directory, so it remains untracked.
+
+Live requests and older declared peer versions were not tested. Identical business, skill and data produce the same retry key; supply a different `message_id` for a separate intended request.

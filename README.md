@@ -4,12 +4,12 @@ Use Odile Direct to look up a business by phone and send a request to its agent.
 The ten tools match the server's `tools/list` of 1 November 2026.
 
 ```sh
-npm install @odilelabs/ai-sdk-tools ai zod
+npm install odile-ai-sdk-tools ai zod
 ```
 
 ```ts
 import { generateText } from 'ai';
-import { odileTools } from '@odilelabs/ai-sdk-tools';
+import { odileTools } from 'odile-ai-sdk-tools';
 
 const result = await generateText({
   model,

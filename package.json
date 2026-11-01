@@ -1,0 +1,18 @@
+{
+  "name": "@odilelabs/ai-sdk-tools",
+  "version": "0.1.0",
+  "description": "Odile Direct tools for the Vercel AI SDK",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "files": ["dist", "README.md"],
+  "license": "MIT",
+  "author": "Odile Labs <hello@odilelabs.com>",
+  "homepage": "https://odilelabs.com/developers",
+  "repository": "https://github.com/tolga-boop/odile-ai-sdk-tools",
+  "keywords": ["ai-sdk", "vercel", "tool", "mcp", "odile", "business", "phone"],
+  "peerDependencies": { "ai": ">=5", "zod": ">=3.23" },
+  "devDependencies": { "@types/node": "^26.6.6", "ai": "^7.0.159", "typescript": "^7.0.2", "zod": "^4.6.7" },
+  "scripts": { "gen": "node scripts/gen-schemas.mjs", "build": "npm run gen && tsc", "test": "npm run build && node --test test/*.test.mjs" }
+}

@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
 import { tool } from 'ai';
 import { createOdileClient, type OdileOptions } from './client.js';
-import { DIRECT_TOOLS } from './direct-tools.js';
+import { DIRECT_PROFILE, DIRECT_TOOLS } from './direct-tools.js';
 import { jsonSchemaToZod } from './schema.js';
+
+export type OdileToolsOptions = OdileOptions & { profile?: 'direct' };
 
 function sorted(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sorted);
@@ -10,14 +12,31 @@ function sorted(value: unknown): unknown {
   return value;
 }
 
-export function odileTools(options: OdileOptions = {}) {
+function prepareSend(fields: Record<string, unknown>, direct: boolean) {
+  const handoff = direct && fields.request_id !== undefined;
+  if (handoff && fields.skill !== 'book') throw new Error('Use request_id only with book.');
+  // The ledger fingerprints serialized data. Keep the body stable as well as the key for a handoff.
+  if (handoff) fields.data = sorted(fields.data);
+  if (fields.message_id != null) return;
+  const input = handoff
+    ? JSON.stringify([fields.request_id, fields.biz, fields.skill, fields.data])
+    : String(fields.biz) + String(fields.skill) + JSON.stringify(sorted(fields.data));
+  fields.message_id = createHash('sha256').update(input).digest('hex').slice(0, 40);
+}
+
+export function odileTools({ profile, ...options }: OdileToolsOptions = {}) {
+  const direct = profile === 'direct';
   const client = createOdileClient(options);
-  return Object.fromEntries(Object.entries(DIRECT_TOOLS).map(([name, entry]) => {
+  const catalog = direct ? DIRECT_PROFILE : DIRECT_TOOLS;
+  const send = catalog.send_to_business.inputSchema;
+  return Object.fromEntries(Object.entries(catalog).map(([name, entry]) => {
     const schema = name === 'send_to_business' ? {
-      ...DIRECT_TOOLS.send_to_business.inputSchema,
+      ...send,
       properties: {
-        ...DIRECT_TOOLS.send_to_business.inputSchema.properties,
-        message_id: { ...DIRECT_TOOLS.send_to_business.inputSchema.properties.message_id, description: `${DIRECT_TOOLS.send_to_business.inputSchema.properties.message_id.description} If omitted, a SHA-256 retry key is derived from biz, skill, and sorted data.` },
+        ...send.properties,
+        message_id: { ...send.properties.message_id, description: send.properties.message_id.description + (direct
+          ? ' If omitted, a SHA-256 retry key is derived from biz, skill, sorted data and any request_id.'
+          : ' If omitted, a SHA-256 retry key is derived from biz, skill, and sorted data.') },
       },
     } : entry.inputSchema;
     const inputSchema = jsonSchemaToZod(schema);
@@ -25,10 +44,12 @@ export function odileTools(options: OdileOptions = {}) {
       description: entry.description,
       inputSchema,
       execute: async args => {
-        const fields = { ...args as Record<string, unknown> };
-        if (name === 'send_to_business') {
-          fields.message_id ??= createHash('sha256').update(String(fields.biz) + String(fields.skill) + JSON.stringify(sorted(fields.data))).digest('hex').slice(0, 40);
+        // Direct callers can invoke execute themselves, outside the AI SDK's validation.
+        const fields = { ...(direct ? inputSchema.parse(args) : args) as Record<string, unknown> };
+        if (direct && name === 'call_business' && fields.purpose === 'message' && fields.questions !== undefined) {
+          throw new Error('A message call cannot include questions.');
         }
+        if (name === 'send_to_business') prepareSend(fields, direct);
         return client.call(name, fields);
       },
     })];

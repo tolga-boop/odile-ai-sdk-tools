@@ -1,6 +1,27 @@
-# Direct SDK 0.2.0 release candidate
+# Direct SDK 0.2.1 · local release candidate
 
-Source commit `572d704` on `direct-sdk-12dec` in `~/Developer/wt/direct-sdk-response-12dec`. Local build only. The published package was still 0.1.0 from 4ca82e1 when checked. The branch starts at f882095, the package repository's main and origin/main. That base differs from the npm commit only in package metadata.
+Source `c7f8452` on `direct-sdk-12dec` in `~/Developer/wt/direct-sdk-response-12dec`. Based on GitHub main and the peeled v0.2.0 tag at `64fca41`. npm latest changed during this run. The owner published **0.2.0** on 12 December at 17:16 EST. Its tarball matched the registry SHA-512 integrity and SHA-1 `6294e7fa83c59e4185af90a68eabfe0ed7c552b8`. The patch is local. No npm publish, push, tag change or Worker deployment by this run.
+
+## What the caller sees
+
+- The default ten tools and the 15-tool Direct profile generate the same retry key for the same booking handoff. Changing the request ID changes the key. Ordinary booking and message keys, caller-supplied IDs and fresh availability reads retain their previous behavior.
+- Both profiles validate booking handoffs and phone calls even on manual execution. A handoff must be a booking. No private top-level fields, missing or false consent, or questions on a message call pass those checks. Both call descriptions point to account enablement. The existing submission check in Worker e12858b7 at worker/routes/a2a.js line 826 requires voice enabled for the account.
+- A 0.2.0 default-profile handoff already in progress used a different derived ID. Check its status and finish any unresolved retry with the original client and ID before upgrading. Always keep an explicit ID for the same action only. No automatic retries were added.
+
+## Reproduction and proof
+
+1. The base passed 38 tests. Four new tests failed for booking isolation, malformed IDs, manual execution and message restrictions. A review found two more failures for information-call consent and the default description. In a separate consumer, the published default profile forwarded three of three synthetic false-consent calls to an offline stub. The patch forwarded zero in each profile. This measures the SDK boundary only. No call went to a provider.
+2. In a clean copy, run `npm ci --offline --ignore-scripts --no-fund --no-audit` from inside the package, then `npm test --offline`, `./node_modules/.bin/tsc --noEmit` and `npm pack --offline --ignore-scripts`. All 44 tests passed, no failures, cancellations or skips. Node 26.7.0 and npm 11.19.0. Regeneration reproduced the tracked source. Worktree and clean inputs matched the commit. In this environment, using --prefix for ci from a different folder misidentified the package as clean. Running inside it succeeded with the unchanged lockfile.
+3. The candidate pack contained 13 files and 19,975 compressed bytes. SHA-256 `f9cf4eafa930af191449f0617f1beaa36b6eddc66d993803d0f74d39af0bc533`. Only dist, license, README and package manifest are included. Both packs exposed 10 and 15 tools. The candidate source inputs matched 10/10 default and 15/15 Direct entries from public tools/list before client-side validation. The client adds retry guidance and stricter validation. Descriptions are not compared as schema fields. Both packed clients read eight live skills from get_m2m_network. All other SDK calls used injected offline transports.
+4. Nine candidate probes passed against an isolated git archive of the seen Worker e12858b7, using the local MCP transport, fake calendar, test ledger and mocked provider requests. Two separate requests with identical expired slots reached slot validation twice in both profiles. With the published default profile the second hit message_id_conflict. Id-less availability refreshed after a booking and explicit IDs replayed. Successful default-to-Direct, Direct-to-default and 0.2.0-to-0.2.1 retries each returned already_booked with the original booking ID. No change in free use, balance or reservations on replay. No real account, call, booking or payment was tested.
+
+## Release
+
+The owner controls npm verification. Recheck the registry, current GitHub main, generation and live catalog before publishing the patch. Keep the v0.2.0 tag. Verify a fresh install and update the two SDK registry entries after publication. No release of the Worker is needed. Live page mentions use the package name without a pinned version. The lab registry records the actual release only.
+
+## Prior 0.2.0 work before the owner's final commit
+
+Source commit `572d704` on `direct-sdk-12dec` in `~/Developer/wt/direct-sdk-response-12dec`. At the earlier check, npm still served 0.1.0 from 4ca82e1. The branch starts at f882095, the package repository's main and origin/main. That base differs from the npm commit only in package metadata.
 
 ## What changed
 
@@ -14,14 +35,3 @@ The 12 December public Direct catalog is in `direct-profile.json`. All 15 inputs
 - Clean `npm ci` and `npm test` on Node 26.7.0, AI SDK 7.0.159 and Zod 4.6.7. All 37 passed, zero failures, cancellations or skips. `./node_modules/.bin/tsc --noEmit`, generator syntax and Git whitespace checks passed. No other peer versions tested. Offline install first missed cached Zod. A locked install succeeded with scripts disabled. Lock metadata was stale. All 34 dependency records retained their versions and integrity.
 - `npm pack --offline --ignore-scripts` produced 13 files, 19,669 bytes. Only dist, package metadata, README and license. SHA-256 `1260be96ababf7eb6009b9380c6a9d4c2d3a8bc18d32a8ed83a359b2ed6c00cf`. A temporary consumer with its own package name loaded the archive by package name, verified both catalog sizes, and compared every opt-in input schema with the live tools/list HTTP 200. Its free get_m2m_network read returned eight skills including call_business. The first harness inherited the parent package name, fixed by giving the consumer its own manifest.
 - All send, booking, call, cancellation, reply and authentication tests used injected transports. No real customer action, provider call, payment, account creation, credentials, API-based model scoring, production release or push. No new outreach or scheduling.
-
-## Review and release
-
-- Worker 48d79f10 has the same guard as 5273ca63 in worker/routes/a2a.js at line 821. The owner still has to enable voice at /developers#voice. Lookup at line 228 can suggest availability before that. Keep the checkbox and per-call permission. The separate 597a03e0 proposal changes admission and was excluded.
-- Reply status requires the original requester's active OAuth grant with direct:tasks, enforced in worker/lib/direct-reply-status.js. Test data contains no real conversation. Server ledger comparison at worker/routes/a2a.js line 727 uses serialized data, so src/tools.ts lines 15–25 sort the booking data as well as its generated retry ID.
-- Release waits for an owner-authorized npm publish with two-factor verification. No Worker deploy applies. Recheck the public catalog and repeat the tests on the release head. The default catalog is the old snapshot, including older calling-hour wording. Use the opt-in profile for current guidance. A live signed-in check was outside this run.
-- Blast radius found 31 mentions. Package name, URL and install command stay the same. Keep the existing ten-tool claim while 0.1.0 is published. After registry readback, update the existing claim and the developers, integrations, SDK and llms surfaces together, then run site sync. Candidate registry replacement for direct-vercel-ai-sdk-package-1nov follows.
-
-```json
-{"id":"direct-vercel-ai-sdk-package-1nov","kind":"feature","since":"npm odile-ai-sdk-tools 0.2.0 after registry verification","say":"The AI SDK package retains ten default tools and offers 15 through the Direct profile, including booking handoffs and reply counts.","pattern":"odile-ai-sdk-tools","on":["odilelabs.com/llms.txt","odilelabs.com/llms-full.txt","odilelabs.com/integrations","odilelabs.com/sdk","odilelabs.com/developers",{"ref":"src:voice-agent:worker/routes/developers.js","pattern":"npm install odile-ai-sdk-tools"}]}
-```

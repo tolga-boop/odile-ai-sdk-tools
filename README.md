@@ -32,6 +32,7 @@ only with their code. Check `get_request` before acting. Only use
 `cancel_request` when the customer asks to cancel a booking.
 For `send_to_business`, use `request_id` only with `book`. The default retry key
 covers business, skill, sorted data and any booking request ID. Reuse it for retries.
+`check_availability` gets no derived key, so every read returns current open times.
 
 To leave a phone message, use `call_business` with `purpose: 'message'`, the
 message in `need` and no questions. Get the person's permission for each call.

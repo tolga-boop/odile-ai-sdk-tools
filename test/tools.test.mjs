@@ -81,3 +81,16 @@ test('preserves supplied retry keys and forwards lookup arguments', async () => 
   assert.deepEqual(await tools.find_business_agent.execute({ number: '+15615550123' }, {}), { state: 'submitted' });
   assert.deepEqual(calls[1].params, { name: 'find_business_agent', arguments: { number: '+15615550123' } });
 });
+
+// 12 Dec 2026: a derived key made a repeated availability read replay the first answer's open times.
+test('availability reads carry no derived retry key; other sends still do; call_business offers purpose', async () => {
+  for (const profile of [undefined, 'direct']) {
+    const calls = [];
+    const tools = odileTools({ profile, fetch: async (_url, init) => { calls.push(JSON.parse(init.body).params.arguments); return reply(); } });
+    await tools.send_to_business.execute({ biz: 'fixture', skill: 'check_availability', data: {} }, {});
+    await tools.send_to_business.execute({ biz: 'fixture', skill: 'take_message', data: { caller_name: 'Pat', need: 'Call me', callback_number: '+15615550199' } }, {});
+    assert.equal(calls[0].message_id, undefined, String(profile));
+    assert.match(calls[1].message_id, /^[a-f0-9]{40}$/, String(profile));
+    assert.match(JSON.stringify(z.toJSONSchema(tools.call_business.inputSchema).properties.purpose), /"enum":\["information","message"\]/, String(profile));
+  }
+});

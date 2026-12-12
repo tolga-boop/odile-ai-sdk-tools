@@ -18,6 +18,8 @@ function prepareSend(fields: Record<string, unknown>, direct: boolean) {
   // The ledger fingerprints serialized data. Keep the body stable as well as the key for a handoff.
   if (handoff) fields.data = sorted(fields.data);
   if (fields.message_id != null) return;
+  // An availability read must not replay an earlier answer's open times: the server gives an id-less read a fresh id.
+  if (fields.skill === 'check_availability') return;
   const input = handoff
     ? JSON.stringify([fields.request_id, fields.biz, fields.skill, fields.data])
     : String(fields.biz) + String(fields.skill) + JSON.stringify(sorted(fields.data));
@@ -35,8 +37,8 @@ export function odileTools({ profile, ...options }: OdileToolsOptions = {}) {
       properties: {
         ...send.properties,
         message_id: { ...send.properties.message_id, description: send.properties.message_id.description + (direct
-          ? ' If omitted, a SHA-256 retry key is derived from biz, skill, sorted data and any request_id.'
-          : ' If omitted, a SHA-256 retry key is derived from biz, skill, and sorted data.') },
+          ? ' If omitted, a SHA-256 retry key is derived from biz, skill, sorted data and any request_id; check_availability gets none, so every read returns current open times.'
+          : ' If omitted, a SHA-256 retry key is derived from biz, skill, and sorted data; check_availability gets none, so every read returns current open times.') },
       },
     } : entry.inputSchema;
     const inputSchema = jsonSchemaToZod(schema);

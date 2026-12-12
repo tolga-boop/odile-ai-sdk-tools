@@ -12,9 +12,9 @@ const booking = { biz: 'fixture', skill: 'book', request_id: 'job-a', data: { ca
 const open = { biz: 'fixture', customer_name: 'Pat', callback_number: call.callback_number,
   objective: { service: 'Repair', window: 'Afternoon' } };
 
-function fixture(result = { structuredContent: { ok: true } }) {
+function fixture(result = { structuredContent: { ok: true } }, options = { profile: 'direct' }) {
   const calls = [];
-  const tools = odileTools({ profile: 'direct', fetch: async (_url, init) => {
+  const tools = odileTools({ ...options, baseUrl: 'https://offline.invalid/mcp/direct', fetch: async (_url, init) => {
     calls.push(JSON.parse(init.body).params);
     return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result }));
   } });
@@ -152,4 +152,87 @@ test('an unauthorized reply check does not fall back to reading a private conver
   } });
   await assert.rejects(tools.check_reply_status.execute({ thread_id: 'fixture' }, {}), { code: 401 });
   assert.deepEqual(calls, ['check_reply_status']);
+});
+
+test('the same booking has one identity across profiles, separate from other requests and ordinary bookings', async () => {
+  const keys = [];
+  for (const profile of [undefined, 'direct']) {
+    const { tools, calls } = fixture(undefined, { profile });
+    const send = tools.send_to_business;
+    const parsed = send.inputSchema.parse(booking);
+    await send.execute(parsed, {});
+    await send.execute({ ...booking, data: { slot: 'test', caller_name: 'Pat' } }, {});
+    await send.execute({ ...booking, request_id: 'job-b' }, {});
+    await send.execute({ biz: booking.biz, skill: booking.skill, data: booking.data }, {});
+    await send.execute({ ...booking, message_id: 'caller-supplied' }, {});
+    const ids = calls.map(c => c.arguments.message_id);
+    assert.equal(ids[0], ids[1]);
+    assert.notEqual(ids[0], ids[2]);
+    assert.notEqual(ids[0], ids[3]);
+    assert.equal(ids[4], 'caller-supplied');
+    assert.deepEqual(calls[0], calls[1]);
+    assert.equal(calls[0].arguments.request_id, booking.request_id);
+    keys.push(ids);
+  }
+  assert.deepEqual(keys[0], keys[1]);
+});
+
+test('both schemas declare the bounded booking request ID and reject malformed IDs', () => {
+  for (const profile of [undefined, 'direct']) {
+    const schema = fixture(undefined, { profile }).tools.send_to_business.inputSchema;
+    const props = z.toJSONSchema(schema).properties;
+    assert.equal(props.request_id?.maxLength, 160);
+    assert.match(props.message_id.description, /request_id/);
+    for (const request_id of ['', null, 42, 'x'.repeat(161)]) {
+      assert.equal(schema.safeParse({ ...booking, request_id }).success, false);
+    }
+  }
+});
+
+test('manual execution cannot send invalid or private handoffs, even with an explicit message ID', async () => {
+  for (const profile of [undefined, 'direct']) {
+    const { tools, calls } = fixture(undefined, { profile });
+    for (const change of [{ skill: 'take_message' }, { skill: 'check_availability' }, { request_id: '' },
+      { request_id: null }, { request_id: 42 }, { request_id: 'x'.repeat(161) }, { customer_link: 'private' }]) {
+      await assert.rejects(tools.send_to_business.execute({ ...booking, message_id: 'explicit', ...change }, {}));
+    }
+    assert.deepEqual(calls, []);
+  }
+});
+
+test('neither profile transports questions or missing consent for a message call', async () => {
+  for (const profile of [undefined, 'direct']) {
+    const { tools, calls } = fixture(undefined, { profile });
+    const args = { ...call, purpose: 'message' };
+    for (const invalid of [{ questions: [] }, { questions: ['When?'] }, { on_behalf_consent: false },
+      { on_behalf_consent: undefined }]) {
+      await assert.rejects(tools.call_business.execute({ ...args, ...invalid }, {}));
+    }
+    await tools.call_business.execute(args, {});
+    assert.deepEqual(calls, [{ name: 'call_business', arguments: args }]);
+  }
+});
+
+test('every manual call requires consent, including the default information purpose', async () => {
+  for (const profile of [undefined, 'direct']) {
+    const { tools, calls } = fixture(undefined, { profile });
+    for (const purpose of [undefined, 'information']) {
+      const args = { ...call, purpose, questions: ['When do you open?'] };
+      for (const on_behalf_consent of [false, undefined, 'true']) {
+        await assert.rejects(tools.call_business.execute({ ...args, on_behalf_consent }, {}));
+      }
+      await tools.call_business.execute(args, {});
+    }
+    assert.equal(calls.length, 2);
+    assert.ok(calls.every(c => c.arguments.on_behalf_consent === true));
+  }
+});
+
+test('both catalogs tell callers they need account enablement and individual permission', () => {
+  for (const profile of [undefined, 'direct']) {
+    const { description } = fixture(undefined, { profile }).tools.call_business;
+    assert.doesNotMatch(description, /calls are on by default/);
+    assert.match(description, /account enablement at https:\/\/odilelabs\.com\/developers#voice/);
+    assert.match(description, /permission for this call/);
+  }
 });

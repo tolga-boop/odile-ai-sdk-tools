@@ -12,10 +12,10 @@ function sorted(value: unknown): unknown {
   return value;
 }
 
-function prepareSend(fields: Record<string, unknown>, direct: boolean) {
-  const handoff = direct && fields.request_id !== undefined;
+function prepareSend(fields: Record<string, unknown>) {
+  const handoff = fields.request_id !== undefined;
   if (handoff && fields.skill !== 'book') throw new Error('Use request_id only with book.');
-  // The ledger fingerprints serialized data. Keep the body stable as well as the key for a handoff.
+  // Keep the booking payload and its retry key stable across profiles and property order.
   if (handoff) fields.data = sorted(fields.data);
   if (fields.message_id != null) return;
   // An availability read must not replay an earlier answer's open times: the server gives an id-less read a fresh id.
@@ -25,6 +25,9 @@ function prepareSend(fields: Record<string, unknown>, direct: boolean) {
     : String(fields.biz) + String(fields.skill) + JSON.stringify(sorted(fields.data));
   fields.message_id = createHash('sha256').update(input).digest('hex').slice(0, 40);
 }
+
+const bookingInput = jsonSchemaToZod(DIRECT_PROFILE.send_to_business.inputSchema);
+const callInput = jsonSchemaToZod(DIRECT_PROFILE.call_business.inputSchema);
 
 export function odileTools({ profile, ...options }: OdileToolsOptions = {}) {
   const direct = profile === 'direct';
@@ -36,9 +39,12 @@ export function odileTools({ profile, ...options }: OdileToolsOptions = {}) {
       ...send,
       properties: {
         ...send.properties,
-        message_id: { ...send.properties.message_id, description: send.properties.message_id.description + (direct
-          ? ' If omitted, a SHA-256 retry key is derived from biz, skill, sorted data and any request_id; check_availability gets none, so every read returns current open times.'
-          : ' If omitted, a SHA-256 retry key is derived from biz, skill, and sorted data; check_availability gets none, so every read returns current open times.') },
+        message_id: {
+          ...send.properties.message_id,
+          description: send.properties.message_id.description +
+            ' If omitted, a SHA-256 retry key is derived from biz, skill, sorted data and any request_id. ' +
+            'Availability reads get no derived key so every read returns current open times.',
+        },
       },
     } : entry.inputSchema;
     const inputSchema = jsonSchemaToZod(schema);
@@ -46,12 +52,18 @@ export function odileTools({ profile, ...options }: OdileToolsOptions = {}) {
       description: entry.description,
       inputSchema,
       execute: async args => {
-        // Direct callers can invoke execute themselves, outside the AI SDK's validation.
-        const fields = { ...(direct ? inputSchema.parse(args) : args) as Record<string, unknown> };
-        if (direct && name === 'call_business' && fields.purpose === 'message' && fields.questions !== undefined) {
+        // Manual execute() can bypass SDK validation. Protect calls and handoffs
+        // in both profiles without changing ordinary ten-tool sends.
+        let validator = direct ? inputSchema : undefined;
+        if (name === 'call_business') validator = callInput;
+        if (name === 'send_to_business' && (args as Record<string, unknown>)?.request_id !== undefined) {
+          validator = bookingInput;
+        }
+        const fields = { ...(validator ? validator.parse(args) : args) as Record<string, unknown> };
+        if (name === 'call_business' && fields.purpose === 'message' && fields.questions !== undefined) {
           throw new Error('A message call cannot include questions.');
         }
-        if (name === 'send_to_business') prepareSend(fields, direct);
+        if (name === 'send_to_business') prepareSend(fields);
         return client.call(name, fields);
       },
     })];

@@ -20,7 +20,10 @@ test('each tool forwards its own name and arguments', async () => {
   const calls = [];
   const tools = odileTools({ fetch: async (_url, init) => { calls.push(JSON.parse(init.body).params); return reply(); } });
   for (const name of Object.keys(server)) {
-    const args = name === 'send_to_business' ? { biz: 'harbor', skill: 'take_message', data: {}, message_id: 'id' } : { example: 'value' };
+    const args = name === 'call_business' ? {
+      number: '+15615550123', business_name: 'Fixture', caller_name: 'Pat', callback_number: '+15615550199',
+      need: 'When do you open?', on_behalf_consent: true, message_id: 'id',
+    } : name === 'send_to_business' ? { biz: 'harbor', skill: 'take_message', data: {}, message_id: 'id' } : { example: 'value' };
     assert.deepEqual(await tools[name].execute(args, {}), { state: 'submitted' });
     assert.deepEqual(calls.at(-1), { name, arguments: args });
   }

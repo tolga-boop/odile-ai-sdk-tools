@@ -30,9 +30,19 @@ status and reply count without message text. It schedules nothing.
 After `open_request`, show the customer their private link. Use `claim_request`
 only with their code. Check `get_request` before acting. Only use
 `cancel_request` when the customer asks to cancel a booking.
-For `send_to_business`, use `request_id` only with `book`. The default retry key
-covers business, skill, sorted data and any booking request ID. Reuse it for retries.
-`check_availability` gets no derived key, so every read returns current open times.
+
+## Bookings and calls in both profiles
+
+Pass a booking handoff’s `request_id` only to `send_to_business` with `skill: 'book'`.
+Each handoff gets a separate retry key, even when the business and slot are identical.
+If you supply a `message_id`, keep it unchanged for that request and use a different
+one for each new request.
+
+If you submitted a handoff with the default tools in 0.2.0, check its status
+before upgrading. That version omitted the handoff ID from the default retry key.
+Resolve pending attempts with the original client and key before switching versions.
+
+Leave `message_id` out of `check_availability` for fresh times. An explicit ID replays the earlier answer.
 
 To leave a phone message, use `call_business` with `purpose: 'message'`, the
 message in `need` and no questions. Get the person's permission for each call.

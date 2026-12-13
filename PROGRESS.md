@@ -29,3 +29,14 @@ First repair passed all 53 tests with npm test --offline. The shared client matc
 Source 59f5b79. Three additional regressions failed before the review fix. HTTP 429 now retains the server's rate-limit guidance even without an ID, and interrupted reads keep known HTTP status. Success still needs the exact ID. All 56 passed on Node 24 and 26. A clean Node 26 archive passed npm ci --offline, npm test --offline and tsc --noEmit. Generated output matched. The 13-file pack installed separately offline. Next, verify the installed client over loopback and the anonymous read-only discovery path.
 
 Finished 59f5b79 locally. The installed package on each Node version returned six held-open receipts across both profiles with zero replay. Both anonymous network reads returned eight skills. Public inputs matched the ten default and 15 Direct entries. See RESULT.md. Next, the release owner can recheck the published version before publishing 0.2.1. No Worker request.
+
+## Direct call terms for 13 December 2026
+
+Started from public main at e31281f. The signed-out Direct catalog has two newer descriptions for call_business. Next, prove the differences in the tests before updating the package. Keep validation and account permissions unchanged.
+Run `npm test --offline`.
+
+Baseline passed. The new regression failed on the previous call description. Next, copy only the two reviewed descriptions and verify both the source and the packaged output.
+
+The updated tests pass. The only catalog changes are the two descriptions returned by the public Direct server. Next, verify the clean archives, installed output and release steps.
+
+Finished locally at 861ad60 with clean archive checks. See RESULT.md for exact evidence, file digests and the remaining owner release step. No publication or PR update.

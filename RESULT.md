@@ -1,3 +1,33 @@
+# Odile AI SDK tools 0.2.2 · local release candidate
+
+13 December 2026, 15:21 EST. Source `861ad6089c094d0b3797aa7d7d1b2b450c893c6f` on `sdk-free-calls-13dec`, based on public main `e31281f`. The archive is ready for owner review. No publishing, pushing or live business call took place.
+
+A signed-in account can use its first three answered calls free for up to 180 seconds each. The hosted server determines eligibility. The texts for call_business and max_seconds now match the live server. The duration limit for a free call does not change the 600-second upper bound for a prepaid call. No client permission, opt-out, billing, request, validation or retry logic changed.
+
+## Evidence
+
+The previous version passed its existing suite. The new check failed against the old description. After the update the full suite passed with no failures or skips. Two public /mcp/direct tools/list reads returned the same 15 definitions. Only the two intended strings changed in the call metadata.
+
+The previous version on npm is 0.2.1. Only the release owner can complete the interactive npm publication. Keep v0.2.1 intact.
+
+All 56 tests passed on Node 24.21.0 and 26.7.0 from a clean archive after `npm ci --offline --ignore-scripts` and `npm test --offline`. TypeScript and the generator check passed on both. The packed tarball has 13 files. A separate offline consumer with ai 7.0.159 and zod 4.6.7 loaded both profiles on each runtime. It accepted 60, 180, 181 and 600 seconds, refused 59 and 601, and made zero requests with absent, false or string consent.
+
+The ten default descriptions match /mcp. Both sets of input schemas match /mcp/direct before the SDK applies its normal validation. The Direct profile has 14 of 15 descriptions identical. The existing send_to_business description explains the SDK's own retry key. Both installed profiles read the public network card with eight skills. The call description on the card also gives the 180-second limit.
+
+## Files for review
+
+`~/Developer/tools/direct-call-catalogs-13dec/` contains these files. Verify their SHA-256 digests before publication.
+
+~~~text
+bbce5a498fc3ebb14131bcbf7f528ff8d6afc2c91889b5bc21ecdd5103ae68f4  odile-ai-sdk-tools-0.2.2.tgz
+~~~
+
+Recheck the live call terms and current published version before release. Use the source commit above to keep the local progress notes out of the release. Verify the published bytes and the installed package before updating the registry claims.
+
+---
+
+## Historical release notes
+
 # Direct SDK 0.2.1 · released 13 December 2026
 
 ## Released, 13 December 13:39 EST

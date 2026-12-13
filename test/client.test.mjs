@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createOdileClient, OdileError } from '../dist/index.js';
+import { readFile } from 'node:fs/promises';
+import { createOdileClient, OdileError, VERSION } from '../dist/index.js';
 
 const json = body => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
 
@@ -65,6 +66,47 @@ const offline = (response, options) => createOdileClient({
   baseUrl: 'https://offline.invalid/mcp', fetch: async () => response, ...options,
 }).call('fixture', {});
 const protocolError = e => e instanceof OdileError && e.code === -32603 && /check.*status/i.test(e.message);
+
+test('the exported version identifies the installed client', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(VERSION, manifest.version);
+});
+
+for (const name of ['call_business', 'reach_business']) {
+  test(name + ' requires literal consent and a nonblank retry key before fetch', async () => {
+    let requests = 0;
+    const client = createOdileClient({ fetch: async () => json(envelope(true, ++requests)) });
+    const valid = { on_behalf_consent: true, message_id: 'r' };
+    for (const args of [
+      null, [], {}, { message_id: 'r' }, { on_behalf_consent: true },
+      ...[null, false, 'true', 1, [true], new Boolean(true)].map(on_behalf_consent => ({ ...valid, on_behalf_consent })),
+      ...[null, 1, false, '', ' \t\n', ' \ufeff', 'x'.repeat(161), '🌐'.repeat(81)].map(message_id => ({ ...valid, message_id })),
+      Object.create(valid), { ...valid, toJSON: () => ({}) },
+    ]) {
+      await assert.rejects(client.call(name, args), e => e instanceof OdileError && e.code === -32602);
+    }
+    await assert.rejects(client.call(new String(name), { ...valid, on_behalf_consent: false }),
+      e => e instanceof OdileError && e.code === -32602);
+    assert.equal(requests, 0);
+  });
+
+  test(name + ' sends one unchanged request per invocation', async () => {
+    const sent = [];
+    const client = createOdileClient({ fetch: async (_, init) => {
+      const { id, params } = JSON.parse(init.body);
+      sent.push(params);
+      return json(envelope(true, id));
+    } });
+    const expected = [];
+    for (const message_id of ['r', 'a'.repeat(160), '🌐'.repeat(80)]) {
+      const args = { number: '+15615550100', business_name: 'Fixture', need: 'Test', caller_name: 'Pat',
+        callback_number: '+15615550199', on_behalf_consent: true, message_id };
+      expected.push({ name, arguments: { ...args } });
+      assert.equal(await client.call(name, args), true);
+    }
+    assert.deepEqual(sent, expected);
+  });
+}
 
 test('rejects other IDs, invalid envelopes and silent failures instead of returning a receipt', async () => {
   for (const body of [

@@ -154,6 +154,19 @@ export function createOdileClient({
   let nextId = 1;
   return {
     async call(name: string, args: Record<string, unknown>): Promise<unknown> {
+      if (typeof name !== 'string') throw new OdileError(-32602, 'Provide a tool name string.');
+      if (name === 'call_business' || name === 'reach_business') {
+        // Keep the checked values on the wire even when called without a tool schema.
+        if (!isObject(args)) throw new OdileError(-32602, 'Provide contact arguments.');
+        args = { ...args };
+        if (args.on_behalf_consent !== true || typeof args.toJSON === 'function') {
+          throw new OdileError(-32602, 'Explicit consent is required to contact a business.');
+        }
+        const key = args.message_id;
+        if (typeof key !== 'string' || !key.trim() || key.length > 160) {
+          throw new OdileError(-32602, 'Provide a stable message_id of 1 to 160 characters.');
+        }
+      }
       const id = nextId++;
       const signal = AbortSignal.timeout(timeoutMs);
       const response = await fetch(baseUrl, {

@@ -369,6 +369,62 @@
    ]
   }
  },
+ "reach_business": {
+  "description": "Get one message to a business by its phone number, whichever way reaches it, in a single call. When the number is on Odile Direct the message is delivered as a task (route direct, state delivered). When it is not, and the number is a US or Canadian business line, Odile phones it and leaves the message with whoever answers or on voicemail (route call, state calling; read get_call_result with the returned task_id): that needs business_name and follows every call_business rule, price and limit. Otherwise it returns route none with a reason (not_listed, sign_in_required or calls_unavailable) and what would make the number reachable. Use it instead of find_business_agent plus send_to_business or call_business when all you need is to leave a message; use those tools for bookings, availability or questions. It can contact a real business and a call cannot be recalled. Requires sign-in, direct:tasks and the person’s permission (on_behalf_consent true). message_id is required: reuse it unchanged on every retry so the business is reached once. Returns {route, reached, state, number, business, task_id, status_url, error, detail, next}. Example: number='+15615550123', need='Please call me about a leaking tap.', caller_name='Ana Diaz', callback_number='+15615550199', on_behalf_consent=true, message_id='reach-8f2', business_name='Harbor Plumbing'.",
+  "inputSchema": {
+   "$schema": "http://json-schema.org/draft-07/schema#",
+   "type": "object",
+   "properties": {
+    "number": {
+     "type": "string",
+     "pattern": "^\\+[1-9]\\d{6,14}$",
+     "description": "The business’s E.164 phone number, e.g. +15615550123."
+    },
+    "need": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 500,
+     "description": "The message for the business."
+    },
+    "caller_name": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 100,
+     "description": "The named person the message is from."
+    },
+    "callback_number": {
+     "type": "string",
+     "pattern": "^\\+[1-9]\\d{6,14}$",
+     "description": "That person’s own callback number in E.164, never the business’s."
+    },
+    "on_behalf_consent": {
+     "type": "boolean",
+     "const": true,
+     "description": "True only after that person asked for this."
+    },
+    "message_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 160,
+     "description": "A stable request id; reuse it unchanged on every retry."
+    },
+    "business_name": {
+     "description": "Who Odile is calling. Needed only when the number is not on Direct.",
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120
+    }
+   },
+   "required": [
+    "number",
+    "need",
+    "caller_name",
+    "callback_number",
+    "on_behalf_consent",
+    "message_id"
+   ]
+  }
+ },
  "get_call_result": {
   "description": "Read the state and outcome of a business call you placed with call_business (an outbound call), using its task_id. Call it again until the state is final: queued, dialing and in_call are still in progress; completed, no_answer, voicemail, refused and failed are final; input_required means the business asked a question that answer_call_question can answer within 45 seconds. Requires direct:tasks and ownership of the call (another account’s task_id returns Not found). Returns {task_id, state, outcome, duration_seconds, transcript, answers, summary, cost {credits}}; a message call adds purpose and delivered_to (person or voicemail); plus pending_question {question, expires_at} while a question waits. Changes nothing, starts no call and is safe to repeat. Example: task_id='dv_9a3' from call_business; stop polling once state is completed, failed or no_answer.",
   "inputSchema": {

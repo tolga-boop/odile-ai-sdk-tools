@@ -21,8 +21,9 @@ Lookups need no API key. Give your assistant only the tools it needs.
 
 ## Direct profile
 
-Use `odileTools({ profile: 'direct', apiKey })` for the 15 tools listed by
-`/mcp/direct` on 12 December 2026. For `check_reply_status`, pass the original
+Use `odileTools({ profile: 'direct', apiKey })` for the 16 tools listed by
+`/mcp/direct` on 13 December 2026.
+`reach_business` leaves one message in a single call: as a Direct task when the number is on Odile Direct, or by phoning a US or Canadian business line when it is not. Get the person's permission first and reuse `message_id` on a retry. For `check_reply_status`, pass the original
 requester's OAuth access token with `direct:tasks` through the `apiKey` option.
 The tool takes a `thread_id` and optional `after_reply_count`. It returns the
 status and reply count without message text. It schedules nothing.

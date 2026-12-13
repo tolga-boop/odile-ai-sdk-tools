@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { odileTools } from '../dist/index.js';
 
 const legacy = JSON.parse(await readFile(new URL('./fixtures/direct-tools.json', import.meta.url), 'utf8'));
-const additions = ['open_request', 'get_request', 'claim_request', 'cancel_request', 'check_reply_status'];
+const additions = ['open_request', 'get_request', 'claim_request', 'cancel_request', 'check_reply_status', 'reach_business'];
 const call = { number: '+15615550123', business_name: 'Fixture', caller_name: 'Pat',
   callback_number: '+15615550199', need: 'Please call back', message_id: 'one', on_behalf_consent: true };
 const booking = { biz: 'fixture', skill: 'book', request_id: 'job-a', data: { caller_name: 'Pat', slot: 'test' } };
@@ -22,7 +22,7 @@ function fixture(result = { structuredContent: { ok: true } }, options = { profi
   return { calls, tools };
 }
 
-test('the 15-tool Direct catalog requires explicit selection', () => {
+test('the 16-tool Direct catalog requires explicit selection', () => {
   const { tools, calls } = fixture();
   assert.deepEqual(Object.keys(odileTools()), Object.keys(legacy));
   assert.deepEqual(Object.keys(tools).sort(), [...Object.keys(legacy), ...additions].sort());
@@ -242,4 +242,17 @@ test('both profiles explain free and prepaid calls and still require permission'
     assert.doesNotMatch(description, /account enablement/);
     assert.match(description, /permission for this call/);
   }
+});
+
+test('reach_business needs its six fields, takes business_name, and forwards one request', async () => {
+  const { calls, tools } = fixture();
+  const args = { number: '+15615550123', need: 'Please call me about a leaking tap.', caller_name: 'Ana Diaz', callback_number: '+15615550199', on_behalf_consent: true, message_id: 'reach-8f2' };
+  const schema = tools.reach_business.inputSchema;
+  for (const key of Object.keys(args)) { const missing = { ...args }; delete missing[key]; assert.equal(schema.safeParse(missing).success, false, key); }
+  assert.equal(schema.safeParse({ ...args, on_behalf_consent: false }).success, false);
+  assert.equal(schema.safeParse({ ...args, skill: 'book' }).success, false, 'undeclared fields are refused');
+  assert.equal(schema.safeParse({ ...args, business_name: 'Harbor Plumbing' }).success, true);
+  assert.equal(odileTools().reach_business, undefined, 'only the Direct profile carries it');
+  await tools.reach_business.execute({ ...args, business_name: 'Harbor Plumbing' }, {});
+  assert.deepEqual(calls.at(-1), { name: 'reach_business', arguments: { ...args, business_name: 'Harbor Plumbing' } });
 });

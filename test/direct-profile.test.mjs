@@ -80,7 +80,8 @@ test('Direct message calls preserve purpose and consent, and return a setup refu
     await assert.rejects(tool.execute({ ...args, ...invalid }, {}));
   }
   assert.equal(calls.length, 1);
-  assert.doesNotMatch(tool.description, /calls are on by default/);
+  // The server switches calls on by default for accounts with prepaid credits; a refusal still names where the owner's own choice lives.
+  assert.match(tool.description, /calls are on by default/);
   assert.match(tool.description, /developers#voice/);
 });
 
@@ -229,11 +230,13 @@ test('every manual call requires consent, including the default information purp
   }
 });
 
-test('both catalogs tell callers they need account enablement and individual permission', () => {
+// 13 December 2026: the server's submission check now follows its own default-on rule (voice-agent 1efcbd1b), so both
+// catalogs carry the live wording again instead of "account enablement".
+test('both catalogs say calls are on by default with prepaid credits, where to switch them off, and that each call needs permission', () => {
   for (const profile of [undefined, 'direct']) {
     const { description } = fixture(undefined, { profile }).tools.call_business;
-    assert.doesNotMatch(description, /calls are on by default/);
-    assert.match(description, /account enablement at https:\/\/odilelabs\.com\/developers#voice/);
+    assert.match(description, /prepaid credits \(calls are on by default; a person can switch them off at https:\/\/odilelabs\.com\/developers#voice\)/);
+    assert.doesNotMatch(description, /account enablement/);
     assert.match(description, /permission for this call/);
   }
 });

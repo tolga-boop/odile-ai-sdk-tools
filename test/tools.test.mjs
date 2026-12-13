@@ -5,10 +5,10 @@ import { z } from 'zod';
 import { odileTools } from '../dist/index.js';
 
 const server = JSON.parse(await readFile(new URL('./fixtures/direct-tools.json', import.meta.url), 'utf8'));
-const reply = () => new Response(JSON.stringify({ result: { structuredContent: { state: 'submitted' } } }), { headers: { 'content-type': 'application/json' } });
+const reply = init => new Response(JSON.stringify({ jsonrpc: '2.0', id: JSON.parse(init.body).id, result: { structuredContent: { state: 'submitted' } } }), { headers: { 'content-type': 'application/json' } });
 
 test('exposes every server tool with its exact description', () => {
-  const tools = odileTools({ fetch: async () => reply() });
+  const tools = odileTools({ fetch: async (_, init) => reply(init) });
   assert.deepEqual(Object.keys(tools).sort(), Object.keys(server).sort());
   for (const name of Object.keys(server)) {
     assert.equal(tools[name].description, server[name].description);
@@ -18,7 +18,7 @@ test('exposes every server tool with its exact description', () => {
 
 test('each tool forwards its own name and arguments', async () => {
   const calls = [];
-  const tools = odileTools({ fetch: async (_url, init) => { calls.push(JSON.parse(init.body).params); return reply(); } });
+  const tools = odileTools({ fetch: async (_url, init) => { calls.push(JSON.parse(init.body).params); return reply(init); } });
   for (const name of Object.keys(server)) {
     const args = name === 'call_business' ? {
       number: '+15615550123', business_name: 'Fixture', caller_name: 'Pat', callback_number: '+15615550199',
@@ -67,7 +67,7 @@ test('validates send fields, enum, patterns and length boundaries', () => {
 
 test('derives an identical retry key regardless of object key order and returns the result', async () => {
   const calls = [];
-  const tools = odileTools({ fetch: async (_url, init) => { calls.push(JSON.parse(init.body)); return reply(); } });
+  const tools = odileTools({ fetch: async (_url, init) => { calls.push(JSON.parse(init.body)); return reply(init); } });
   const first = { biz: 'harbor', skill: 'take_message', data: { b: 2, a: 1 } };
   assert.deepEqual(await tools.send_to_business.execute(first, {}), { state: 'submitted' });
   await tools.send_to_business.execute({ ...first, data: { a: 1, b: 2 } }, {});
@@ -78,7 +78,7 @@ test('derives an identical retry key regardless of object key order and returns 
 
 test('preserves supplied retry keys and forwards lookup arguments', async () => {
   const calls = [];
-  const tools = odileTools({ fetch: async (_url, init) => { calls.push(JSON.parse(init.body)); return reply(); } });
+  const tools = odileTools({ fetch: async (_url, init) => { calls.push(JSON.parse(init.body)); return reply(init); } });
   await tools.send_to_business.execute({ biz: 'harbor', skill: 'book', data: {}, message_id: 'my-id' }, {});
   assert.equal(calls[0].params.arguments.message_id, 'my-id');
   assert.deepEqual(await tools.find_business_agent.execute({ number: '+15615550123' }, {}), { state: 'submitted' });
@@ -89,7 +89,7 @@ test('preserves supplied retry keys and forwards lookup arguments', async () => 
 test('availability reads carry no derived retry key; other sends still do; call_business offers purpose', async () => {
   for (const profile of [undefined, 'direct']) {
     const calls = [];
-    const tools = odileTools({ profile, fetch: async (_url, init) => { calls.push(JSON.parse(init.body).params.arguments); return reply(); } });
+    const tools = odileTools({ profile, fetch: async (_url, init) => { calls.push(JSON.parse(init.body).params.arguments); return reply(init); } });
     await tools.send_to_business.execute({ biz: 'fixture', skill: 'check_availability', data: {} }, {});
     await tools.send_to_business.execute({ biz: 'fixture', skill: 'take_message', data: { caller_name: 'Pat', need: 'Call me', callback_number: '+15615550199' } }, {});
     assert.equal(calls[0].message_id, undefined, String(profile));

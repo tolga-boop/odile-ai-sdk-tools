@@ -48,4 +48,15 @@ To leave a phone message, use `call_business` with `purpose: 'message'`, the
 message in `need` and no questions. Get the person's permission for each call.
 If a refusal includes `enable_url`, show it to the owner and wait for them.
 
+## Receipts and retries
+
+The client accepts JSON and streamed replies. It returns the matching receipt
+as soon as the server finishes that event. Each call has its own JSON-RPC ID.
+This ID is separate from your booking or message retry key.
+
+The client refuses redirects and never resends a request automatically.
+If the connection drops, a request times out, or the response exceeds 8 MiB
+before a matching reply arrives, check the action status before trying again.
+The business may already have received the request.
+
 [Developer documentation](https://odilelabs.com/developers) · [Pricing](https://odilelabs.com/pricing)

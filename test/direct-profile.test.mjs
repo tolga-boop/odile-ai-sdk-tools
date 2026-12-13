@@ -15,8 +15,9 @@ const open = { biz: 'fixture', customer_name: 'Pat', callback_number: call.callb
 function fixture(result = { structuredContent: { ok: true } }, options = { profile: 'direct' }) {
   const calls = [];
   const tools = odileTools({ ...options, baseUrl: 'https://offline.invalid/mcp/direct', fetch: async (_url, init) => {
-    calls.push(JSON.parse(init.body).params);
-    return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result }));
+    const { id, params } = JSON.parse(init.body);
+    calls.push(params);
+    return new Response(JSON.stringify({ jsonrpc: '2.0', id, result }));
   } });
   return { calls, tools };
 }

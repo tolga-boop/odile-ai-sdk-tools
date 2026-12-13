@@ -1,3 +1,11 @@
+# Odile AI SDK tools 0.2.2 · published
+
+13 December 2026. On npm since about 16:00 EST: the published file equals the tested one (SHA-256 2915aefb700aa2a18d5f2616b44278f091ad28ceb9a0bf45d11c761be78f1840). Source `1ddb125` on `sdk-reach-13dec`. It carries the free-call wording and `reach_business` in the Direct profile (16 tools). npm staged the first upload; it went public after the owner approved it on npmjs.com. Clean-archive runs: 57/57 on Node 24.21.0 and 26.7.0.
+
+---
+
+## Earlier candidate notes
+
 # Odile AI SDK tools 0.2.2 · local release candidate
 
 13 December 2026, 15:21 EST. Source `861ad6089c094d0b3797aa7d7d1b2b450c893c6f` on `sdk-free-calls-13dec`, based on public main `e31281f`. The archive is ready for owner review. No publishing, pushing or live business call took place.

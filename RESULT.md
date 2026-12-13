@@ -1,4 +1,12 @@
-# Direct SDK 0.2.1 · local release candidate
+# Direct SDK 0.2.1 · released 13 December 2026
+
+## Released, 13 December 13:39 EST
+
+The owner published 0.2.1 to npm at 18:39:54 UTC. The registry copy has SHA-1 `7b1d100d9b1fa0730f5afa66bbe1d57125742985`, the same as the reviewed release file built from `63e349c`. Tag v0.2.1 points at that commit; v0.2.0 stays.
+
+- Installed from npm into an empty folder with an empty cache on Node 26.7.0: 10 default tools and 15 in the Direct profile, 8 live skills read in both profiles, and the call description says calls are on by default.
+- A call with `on_behalf_consent: false` was refused in both profiles before any request left the client (0 requests through a counting fetch).
+- The sections below are the record of the candidate, kept as written.
 
 ## Final candidate, 13 December 11:23 EST (Claude; supersedes the note below on the call description)
 

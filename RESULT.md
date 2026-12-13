@@ -1,5 +1,15 @@
 # Direct SDK 0.2.1 · local release candidate
 
+## Final candidate, 13 December 11:23 EST (Claude; supersedes the note below on the call description)
+
+Publish `~/Developer/odile-npm-release/odile-ai-sdk-tools-0.2.1.tgz`, SHA-256 `f45a7b78c4fc543d1e93fb4ad8d04583f66ca126355531fa0692d6dbfb02d98a`, built from source `63e349c`.
+
+- The owner said "Yes, finish it" to the server change, and voice-agent `1efcbd1b` went live at 11:09 EST: the submission check follows the server's default-on rule, so a funded account that never chose can call. Both catalogs therefore carry the live call text again ("calls are on by default; a person can switch them off at https://odilelabs.com/developers#voice"), and the default catalog's `get_call_result` gains the live sentence on message calls.
+- Against live at 11:21 EST: all ten default descriptions equal `/mcp`, all 25 input schemas equal `/mcp/direct`, and the Direct catalog differs only in its retry-key sentence.
+- 56 of 56 on Node 22.23.2, 24.21.0 and 26.7.0 from a clean archive; generated catalog reproducible; `tsc` clean; 13 files.
+- The file unpacked as a package read 8 live skills in both profiles and blocked a call with consent false before any request.
+- The first build of this version (SHA-256 `0a764007…e459`, "account enablement" text) was never published.
+
 ## Review, 13 December 10:47 EST (Claude, on the owner's "review them")
 
 Publish from `98714f9` on `direct-sdk-12dec`. Source is unchanged from `59f5b79`; the one new commit fixes a test.

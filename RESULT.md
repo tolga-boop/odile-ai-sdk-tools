@@ -1,5 +1,21 @@
 # Direct SDK 0.2.1 · local release candidate
 
+## Current candidate · 13 December
+
+Use source `59f5b79` on `direct-sdk-12dec` in `~/Developer/wt/direct-sdk-response-12dec`. It includes the booking and consent changes below. Public npm still serves **0.2.0** with the original SHA-1. GitHub main and the peeled v0.2.0 tag were still `64fca41` at the final check. The owner controls publication. No push, tag, Worker change, customer action or charge.
+
+The shared client now requires a matching JSON-RPC 2.0 reply. Request IDs are unique within a client. A supplied fetch adapter must echo the request ID in the response and honor manual redirects. Booking keys remain separate. JSON and event streams share an 8 MiB limit. The client returns a completed event while the connection is still open, releases the reader, and never follows a redirect or retries. If a receipt is missing, check status before another attempt. Finish uncertain 0.2.0 handoffs with the original client and key before upgrading.
+
+Nine tests failed before the first repair. Three more failed during review. A stalled HTTP 429 stream lost its status to a timeout. The public Worker at c93f2e2, worker/routes/mcp.js line 1552, can return a rate limit with a null ID. A failed HTTP request now preserves that diagnostic. A null ID cannot satisfy a successful request. A broken stream cannot complete a partial event.
+
+- `npm test --offline` on Node 26.7.0 and `node --test test/*.test.mjs` on Node 24.21.0 both passed 56/56 with no skips, cancellations or failures. Baseline was 44. Dependencies and generated tool catalogs are unchanged by this repair.
+- Clean source archive on Node 26 passed `npm ci --offline --ignore-scripts --no-audit --no-fund`, `npm test --offline`, `./node_modules/.bin/tsc --noEmit` and `npm pack --offline --ignore-scripts`. Source and generated output matched. The 13-file pack was 21,886 bytes, SHA-256 `0a764007063eb14bdc03224a62ab8069d77704625dddad8eaff867bf0fdee459`. Only dist, manifest, README and license ship.
+- Installed the archive by package name in a separate consumer with AI SDK 7.0.159 and Zod 4.6.7. On each Node version, six split UTF-8 receipts returned before the local server ended the stream. A repeated booking retained its retry key across both profiles, and a separate handoff changed the key. Both refused false consent before transport. Eleven intended HTTP requests per run, zero redirect replays. Also checked a wrong ID, 307, empty 401, held 429 and timeout.
+- Public anonymous `tools/list` returned 15 tools. Input schemas matched 10/10 default and 15/15 Direct source entries. Both installed profiles read eight live skills via `get_m2m_network`. No real booking, private thread, call or payment was exercised. The nine earlier isolated Worker probes below belong to c7f8452. They were not repeated for this client-only change.
+- Before release, recheck npm, GitHub and the public catalog. Keep the 0.2.0 tag and the two lab claims at the actual published version until the new package can be installed from npm. No Worker deploy is needed.
+
+## Earlier 0.2.1 booking and consent checks · 12 December
+
 Source `c7f8452` on `direct-sdk-12dec` in `~/Developer/wt/direct-sdk-response-12dec`. Based on GitHub main and the peeled v0.2.0 tag at `64fca41`. npm latest changed during this run. The owner published **0.2.0** on 12 December at 17:16 EST. Its tarball matched the registry SHA-512 integrity and SHA-1 `6294e7fa83c59e4185af90a68eabfe0ed7c552b8`. The patch is local. No npm publish, push, tag change or Worker deployment by this run.
 
 ## What the caller sees

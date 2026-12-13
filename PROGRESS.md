@@ -17,3 +17,15 @@ Fast-forwarded the existing night-shift branch to GitHub main 64fca41. The npm r
 The first four regressions reproduced on 64fca41. Two additional consent and guidance tests also failed before the second fix. All 44 now pass locally. The owner published 0.2.0 during this run. Verified its npm tarball integrity and the GitHub v0.2.0 tag. This branch is now the 0.2.1 patch candidate. Next, verify a clean pack against the npm release and an isolated Worker fixture, then record the current release separately from the candidate.
 
 Completed source c7f8452. Clean offline npm ci, npm test (44/44), tsc, generator and pack checks passed. Compared the public tarball with the candidate. Nine isolated Worker probes passed including three successful bookings with safe replays. Both packages read eight live skills. See RESULT.md for the upgrade caveat. Next step is the owner-controlled 0.2.1 release after a fresh registry and catalog check.
+
+## Matching Direct replies
+
+Resuming 6d8ea28. Registry 0.2.0 and GitHub main 64fca41 unchanged. Baseline 44/44 passed with npm test --offline. Next, reproduce wrong IDs, missing streamed receipts and redirect replay against isolated transports. Keep booking identities, consent and tool counts unchanged. No live actions or publication.
+
+Red tests on the old client confirmed all nine new cases failed. The eight prior client cases passed. Updated test transports to echo real JSON-RPC IDs. Next, handle bounded JSON and SSE, stop on the matching response, and prevent redirect replay. Rebuild with npm test --offline before the packed checks.
+
+First repair passed all 53 tests with npm test --offline. The shared client matches per-call IDs and handles split events before EOF with the bridge's 8 MiB bound and manual redirects. Next, review error paths, test in a clean copy and use a separate packed consumer for loopback and public read-only checks.
+
+Source 59f5b79. Three additional regressions failed before the review fix. HTTP 429 now retains the server's rate-limit guidance even without an ID, and interrupted reads keep known HTTP status. Success still needs the exact ID. All 56 passed on Node 24 and 26. A clean Node 26 archive passed npm ci --offline, npm test --offline and tsc --noEmit. Generated output matched. The 13-file pack installed separately offline. Next, verify the installed client over loopback and the anonymous read-only discovery path.
+
+Finished 59f5b79 locally. The installed package on each Node version returned six held-open receipts across both profiles with zero replay. Both anonymous network reads returned eight skills. Public inputs matched the ten default and 15 Direct entries. See RESULT.md. Next, the release owner can recheck the published version before publishing 0.2.1. No Worker request.

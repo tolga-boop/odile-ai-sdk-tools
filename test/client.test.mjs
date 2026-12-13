@@ -49,8 +49,13 @@ for (const status of [402, 429]) test(`surfaces HTTP ${status} and the server me
 });
 
 test('aborts a request after the configured timeout', async () => {
-  const client = createOdileClient({ timeoutMs: 5, fetch: async (_url, { signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })) });
-  await assert.rejects(client.call('x', {}));
+  // AbortSignal.timeout uses an unreferenced timer and this stub holds no socket. Without a referenced
+  // timer Node 22 ends the run here and cancels every later test in this file.
+  const keepAlive = setTimeout(() => {}, 1000);
+  try {
+    const client = createOdileClient({ timeoutMs: 5, fetch: async (_url, { signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })) });
+    await assert.rejects(client.call('x', {}), { name: 'TimeoutError' });
+  } finally { clearTimeout(keepAlive); }
 });
 
 const envelope = (value, id = 1) => ({ jsonrpc: '2.0', id, result: { structuredContent: value } });

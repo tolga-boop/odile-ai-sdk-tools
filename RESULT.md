@@ -1,5 +1,16 @@
 # Direct SDK 0.2.1 · local release candidate
 
+## Review, 13 December 10:47 EST (Claude, on the owner's "review them")
+
+Publish from `98714f9` on `direct-sdk-12dec`. Source is unchanged from `59f5b79`; the one new commit fixes a test.
+
+- **Test fix.** `aborts a request after the configured timeout` held no socket and `AbortSignal.timeout` uses an unreferenced timer, so on Node 22 the run ended there and cancelled the 12 receipt tests after it (43 pass, 13 cancelled). The published 0.2.0 has the same gap (37 pass, 1 cancelled). The test now holds a referenced timer: 56 of 56 on Node 22.23.2 (lane host), 24.21.0 and 26.7.0.
+- **Side by side with the published 0.2.0**, built from its commit `64fca41`, on a loopback server. 0.2.0 returned an empty string for a streamed receipt, accepted a receipt for another request id, followed a 307 with a second POST, returned an empty string for an empty 200, forwarded a call with consent false or missing, and gave two different booking handoffs for one slot the same retry key. 0.2.1 does none of these. Ordinary retry keys are identical in both versions and both profiles.
+- **Catalog against live, 13 December.** All 10 default and 15 Direct input schemas equal the public `/mcp/direct` list, including `request_id` on `send_to_business`.
+- **The call description stays as written here ("account enablement").** The live tool text says calls are on by default, but the live submission check does not: voice-agent `worker/routes/a2a.js:826` still requires the account's own "on". An offline run of the live commit refused a funded account that had never chosen, while the lookup reported calls available. That mismatch belongs to the Worker and its pages, not to this package. Refresh both catalogs from live in the next patch once it is settled; `get_call_result` in the default catalog is also one sentence behind live.
+- **Not changed:** a tool refusal (`isError: true`) is returned as a value in both versions, so the model reads it.
+- **After publishing:** push this branch and tag v0.2.1 (keep v0.2.0), then update the two lab claims.
+
 ## Current candidate · 13 December
 
 Use source `59f5b79` on `direct-sdk-12dec` in `~/Developer/wt/direct-sdk-response-12dec`. It includes the booking and consent changes below. Public npm still serves **0.2.0** with the original SHA-1. GitHub main and the peeled v0.2.0 tag were still `64fca41` at the final check. The owner controls publication. No push, tag, Worker change, customer action or charge.

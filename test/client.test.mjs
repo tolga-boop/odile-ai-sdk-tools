@@ -394,3 +394,62 @@ test('an explicit failed tool response keeps its actionable text refusal', async
   const result = { isError: true, structuredContent: { booked: true }, content: [{ type: 'text', text: JSON.stringify(detail) }] };
   assert.deepEqual(await offline(json({ jsonrpc: '2.0', id: 1, result })), detail);
 });
+
+function bookingReply(parts, structuredContent = { booked: true }) {
+  return { jsonrpc: '2.0', id: 1, result: {
+    structuredContent, content: parts.map(text => ({ type: 'text', text })),
+  } };
+}
+
+for (const [label, parts] of [
+  ['split refusal between notes', ['Receipt', '{"error":', '"slot_taken","booked":false}', 'End']],
+  ['object error', ['{"error":{"code":-32000,"message":"slot_taken"}}']],
+  ['split reversal after an agreeing document', ['{"booked":true}', 'Status', '{"booked":', '', 'false}', 'End']],
+  ['split duplicate keys', ['Receipt', '{"booked":false,', '"bo\\u006fked":true}', 'End']],
+  ['a byte order mark', ['\uFEFF{"error":"slot_taken"}']],
+  ['a split refusal with a padded byte order mark', ['Receipt', ' \uFEFF{"error":', '"slot_taken","booked":false}', 'End']],
+  ['a separate refusal after incomplete prose', ['[Details', '{"error":', '"slot_taken"}', 'End']],
+]) {
+  for (const stream of [false, true]) {
+    test('checks ' + label + ' before confirming a booking over ' + (stream ? 'SSE' : 'JSON'), async () => {
+      const message = bookingReply(parts);
+      const response = stream ? sse(event(message) + rawEvent(booked)) : json(message);
+      await assert.rejects(offline(response), e => protocolError(e) && !e.message.includes('slot_taken'));
+    });
+  }
+}
+
+test('positive flags conflict with nonempty errors in the receipt itself', async () => {
+  for (const key of ['booked', 'ok', 'success']) {
+    for (const error of [{ code: -32000 }, ['slot_taken'], true, 1]) {
+      const value = { [key]: true, error };
+      const content = [{ type: 'text', text: JSON.stringify(value) }];
+      await assert.rejects(offline(json(envelope(value))), protocolError);
+      await assert.rejects(offline(sse(event({ jsonrpc: '2.0', id: 1, result: { content } }))), protocolError);
+    }
+  }
+});
+
+test('prose, empty errors and historical refusals leave the current booking intact', async () => {
+  const value = { booked: true, reference: 'current' };
+  for (const parts of [
+    ['An example {"booked":false} is not a receipt.', 'Done'],
+    ['Receipt', '{"booked":', 'true}', 'End'],
+    ['History', '{"previous":', '{"booked":false}', '}', 'Done'],
+    ['History', '[', '{"error":"slot_taken"}', ']', 'Done'],
+    ['History', '{"label":' + JSON.stringify('a } " [ \\'), ',"previous":', '{"error":{"code":-32000}}', '}', 'Done'],
+    ['{"error":null}', '{"error":"  "}', '{"error":false}', '{"error":{}}', '{"error":[]}'],
+  ]) {
+    const message = bookingReply(parts, value);
+    for (const response of [json(message), sse(event(message))]) {
+      assert.deepEqual(await offline(response), value);
+    }
+  }
+});
+
+test('unmatched brackets in separate prose notes cannot exhaust the receipt check', async () => {
+  const notes = Array(1000).fill('[Details pending. Please see notes.');
+  const value = { booked: true };
+  assert.deepEqual(await offline(json(bookingReply(notes))), value);
+  await assert.rejects(offline(json(bookingReply([...notes, '{"booked":', 'false}']))), protocolError);
+});

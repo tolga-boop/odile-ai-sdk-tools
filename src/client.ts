@@ -151,20 +151,67 @@ function toolResult(result: Record<string, unknown>) {
   return { value: value === undefined ? text : value };
 }
 
+// A JSON receipt may span blocks between notes. Pair boundaries once so
+// unmatched brackets in prose never cause repeated scans of later blocks.
+function* textDocuments(parts: string[]) {
+  const starts = new Map<number, number>();
+  const ends: number[] = [];
+  let depth = 0;
+  for (const [index, text] of parts.entries()) {
+    const part = text.trim(); // Includes a possible byte order mark.
+    let quoted = false; // A JSON string cannot cross the inserted newline.
+    for (let i = 0; i < part.length; i++) {
+      const c = part[i];
+      if (quoted && c === '\\') i++;
+      else if (c === '"') quoted = !quoted;
+      else if (!quoted && (c === '{' || c === '[')) {
+        depth++;
+        if (i === 0) starts.set(depth, index);
+      } else if (!quoted && depth && (c === '}' || c === ']')) {
+        const start = starts.get(depth);
+        if (start !== undefined && i === part.length - 1) ends[start] = index;
+        starts.delete(depth);
+        depth--;
+      }
+    }
+  }
+
+  // Only parse() decides validity and checks duplicate keys. Skip nested
+  // history in valid documents. Bound overlapping attempts on malformed ones.
+  let remaining = MAX_BYTES;
+  for (let start = 0; start < ends.length; start++) {
+    const end = ends[start];
+    if (end === undefined) continue;
+    const document = parts.slice(start, end + 1).join('\n').trim();
+    remaining -= document.length;
+    if (remaining < 0) uncertain();
+    const detail = parse(document);
+    if (detail !== undefined) {
+      yield detail;
+      start = end;
+    }
+  }
+}
+
+function hasError(error: unknown) {
+  if (typeof error === 'string') return error.trim().length > 0;
+  if (Array.isArray(error)) return error.length > 0;
+  if (isObject(error)) return Object.keys(error).length > 0;
+  return Boolean(error);
+}
+
 // A structured success must agree with explicit refusals in the text.
-// Text blocks can be one split JSON value or separate notes and JSON.
 function checkOutcome(value: Record<string, unknown>, parsed: unknown, parts: string[]) {
   const successes = ['booked', 'ok', 'success'].filter(key => value[key] === true);
   if (!successes.length) return;
   function check(detail: unknown) {
     if (!isObject(detail)) return;
-    if (typeof detail.error === 'string' && detail.error.trim()) uncertain();
-    if (successes.some(key => detail[key] === false)) uncertain();
+    if (hasError(detail.error) || successes.some(key => detail[key] === false)) uncertain();
   }
   check(value);
   if (parsed !== value) check(parsed);
-  if (parsed === undefined && parts.length > 1) {
-    for (const part of parts) check(parse(part));
+  if (parsed === undefined) {
+    for (const detail of textDocuments(parts)) check(detail);
   }
 }
 

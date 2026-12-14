@@ -280,3 +280,117 @@ test('a Direct refusal is still returned as a value, and long or empty text is h
   const odd = createOdileClient({ fetch: async () => json({ jsonrpc: '2.0', id: 1, result: { isError: 'yes', content: [] } }) });
   await assert.rejects(odd.call('x', {}), e => e.message.includes('Invalid MCP result'));
 });
+
+const booked = JSON.stringify(envelope({ booked: true }));
+const declined = JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32000, message: 'private detail' } });
+const rawEvent = text => 'data: ' + text + '\n\n';
+
+for (const [label, raw] of [
+  ['result and error', booked.slice(0, -1) + ',"error":{"code":-32000,"message":"private detail"}}'],
+  ['duplicate result', booked.replace('"result":', '"result":null,"result":')],
+  ['duplicate ID', booked.replace('"id":1', '"id":2,"id":1')],
+  ['success and refusal', '[' + booked + ',' + declined + ']'],
+  ['refusal and success', '[' + declined + ',' + booked + ']'],
+  ['repeated success', '[' + booked + ',' + booked + ']'],
+  ['escaped ID hiding this call', booked.replace('"id":1', '"id":1,"\\u0069d":"1"')],
+  ['duplicate protocol version', booked.slice(0, -1) + ',"jsonrpc":"1.0"}'],
+  ['escaped nested key', booked.replace('"booked":', '"bo\\u006fked":false,"booked":')],
+  ['duplicate error flag', booked.replace('"structuredContent":', '"isError":true,"isError":false,"structuredContent":')],
+  ['non-finite amount', booked.replace('"booked":', '"price":1e500,"booked":')],
+  ['empty result', '{"jsonrpc":"2.0","id":1,"result":{}}'],
+  ['invalid error', '{"jsonrpc":"2.0","id":1,"error":"private detail"}'],
+  ['null result', '{"jsonrpc":"2.0","id":1,"result":null}'],
+]) {
+  test('never confirms a booking after ' + label, async () => {
+    for (const response of [new Response(raw), sse(rawEvent(raw) + rawEvent(booked))]) {
+      let posts = 0;
+      const client = createOdileClient({ fetch: async (_, init) => {
+        posts++;
+        assert.equal(init.method, 'POST');
+        assert.equal(JSON.parse(init.body).params.arguments.message_id, 'same-booking');
+        return response;
+      } });
+      await assert.rejects(client.call('send_to_business', { skill: 'book', message_id: 'same-booking' }),
+        e => protocolError(e) && !/booked|private detail/.test(e.message));
+      assert.equal(posts, 1);
+    }
+  });
+}
+
+test('a malformed neighbor, ping or other ID cannot consume the matching receipt', async () => {
+  const value = { booked: true, note: 'café "id":1, "id":2 \\ ] }', items: [{ id: 1 }, { id: 2 }] };
+  const receipt = JSON.stringify(envelope(value));
+  for (const other of [
+    '{"jsonrpc":"2.0","method":"ping","id":1,"params":{"x":1,"x":2}}',
+    '{"jsonrpc":"2.0","id":"1","result":{"id":1,"id":2}}',
+    '{"jsonrpc":"2.0","id":2,"id":3,"result":{"id":1}}',
+    '{"jsonrpc":"1.0","id":1,"result":{"x":1,"x":2}}',
+  ]) {
+    assert.deepEqual(await offline(new Response('[null,4,' + other + ',' + receipt + ']')), value);
+    assert.deepEqual(await offline(sse(rawEvent(other) + rawEvent(receipt) + rawEvent(declined))), value);
+  }
+});
+
+test('JSON in text content cannot overwrite a refusal with a booking', async () => {
+  for (const parts of [['{"booked":false,"booked":true}'], ['{"booked":false,', '"booked":true}']]) {
+    const result = { content: parts.map(text => ({ type: 'text', text })) };
+    const message = { jsonrpc: '2.0', id: 1, result };
+    await assert.rejects(offline(json(message)), protocolError);
+    await assert.rejects(offline(sse(event(message) + rawEvent(booked))), protocolError);
+  }
+});
+
+test('a valid refusal stays final even if a later stream event claims success', async () => {
+  const detail = { error: 'slot_taken', booked: false };
+  const refusal = { jsonrpc: '2.0', id: 1, result: { isError: true, structuredContent: detail } };
+  assert.deepEqual(await offline(sse(event(refusal) + rawEvent(booked))), detail);
+  await assert.rejects(offline(sse(rawEvent(declined) + rawEvent(booked))), { code: -32000, message: 'private detail' });
+});
+
+test('a different numeric ID cannot round to this request ID', async () => {
+  for (const id of ['1.0000000000000001', '0.99999999999999999', '10000000000000001e-16']) {
+    const raw = booked.replace('"id":1', '"id":' + id);
+    await assert.rejects(offline(new Response(raw)), protocolError);
+    await assert.rejects(offline(sse(rawEvent(raw))), protocolError);
+  }
+});
+
+test('exact numeric IDs still match across decimal and exponent notation', async () => {
+  for (const id of ['1.00', '10e-1', '0.01e+2']) {
+    assert.deepEqual(await offline(new Response(booked.replace('"id":1', '"id":' + id))), { booked: true });
+  }
+});
+
+test('a structured success cannot hide an explicit refusal in the same tool result', async () => {
+  const result = { structuredContent: { booked: true } };
+  for (const text of ['{"error":"slot_taken","booked":false}', '{"booked":false}', '{"error":"slot_taken"}']) {
+    const message = { jsonrpc: '2.0', id: 1, result: { ...result, content: [{ type: 'text', text }] } };
+    await assert.rejects(offline(json(message)), protocolError);
+    await assert.rejects(offline(sse(event(message) + rawEvent(booked))), protocolError);
+  }
+  for (const text of ['See receipt for details.', '{"booked":true}']) {
+    const response = json({ jsonrpc: '2.0', id: 1, result: { ...result, content: [{ type: 'text', text }] } });
+    assert.deepEqual(await offline(response), result.structuredContent);
+  }
+});
+
+test('a booking success and an error in a single object are ambiguous', async () => {
+  const value = { booked: true, error: 'slot_taken' };
+  await assert.rejects(offline(json(envelope(value))), protocolError);
+  const result = { content: [{ type: 'text', text: JSON.stringify(value) }] };
+  await assert.rejects(offline(json({ jsonrpc: '2.0', id: 1, result })), protocolError);
+});
+
+test('a second text block or malformed content cannot hide a booking refusal', async () => {
+  const refusal = { type: 'text', text: '{"error":"slot_taken","booked":false}' };
+  for (const content of [refusal, [{ type: 'text', text: 'Details' }, refusal]]) {
+    const result = { structuredContent: { booked: true }, content };
+    await assert.rejects(offline(json({ jsonrpc: '2.0', id: 1, result })), protocolError);
+  }
+});
+
+test('an explicit failed tool response keeps its actionable text refusal', async () => {
+  const detail = { error: 'slot_taken', next: 'Choose a different time' };
+  const result = { isError: true, structuredContent: { booked: true }, content: [{ type: 'text', text: JSON.stringify(detail) }] };
+  assert.deepEqual(await offline(json({ jsonrpc: '2.0', id: 1, result })), detail);
+});

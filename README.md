@@ -55,6 +55,11 @@ The client accepts JSON and streamed replies. It returns the matching receipt
 as soon as the server finishes that event. Each call has its own JSON-RPC ID.
 This ID is separate from your booking or message retry key.
 
+If a reply repeats a field, a batch contains two replies for the same call,
+or a booking confirmation conflicts with a refusal, the client throws an
+`OdileError` with code `-32603`. Treat the outcome as unknown. Check the
+booking before telling the customer it went through or trying again.
+
 The client refuses redirects and never resends a request automatically.
 If the connection drops, a request times out, or the response exceeds 8 MiB
 before a matching reply arrives, check the action status before trying again.

@@ -15,8 +15,84 @@ export class OdileError extends Error {
 const MAX_BYTES = 8 * 1024 * 1024;
 const caution = 'Check the action status before retrying.';
 
-function parse(text: string): unknown {
-  try { return JSON.parse(text); } catch { return undefined; }
+function uncertain(): never {
+  throw new OdileError(-32603, 'Ambiguous MCP reply. ' + caution);
+}
+
+// The client sends positive integers. Compare the decimal digits before
+// rounding can turn a different ID (e.g. 1.0000000000000001) into ours.
+function exactId(token: string, id: number) {
+  const expected = String(id);
+  if (token === expected) return true;
+  const [base, exponent = '0'] = token.toLowerCase().split('e');
+  const [whole, fraction = ''] = base.split('.');
+  const digits = (whole + fraction).replace(/^0+/, '');
+  return digits.length - fraction.length + Number(exponent) === expected.length &&
+    digits.padEnd(expected.length, '0') === expected.padEnd(digits.length, '0');
+}
+
+// JSON.parse checks syntax but discards earlier copies of a field. Walk the
+// original tokens once, including escaped keys and IDs hidden by a later ID.
+// For an RPC batch, only the requested reply can invalidate this call. For
+// JSON inside a tool's text content, the entire value belongs to this call.
+function checkFields(text: string, body: unknown, id?: number) {
+  const batch = id !== undefined && Array.isArray(body);
+  const root = batch ? 2 : 1;
+  const stack: (Set<string> | null)[] = [];
+  const tokens = /["{}[\],]|-?\d[\d.eE+-]*/g;
+  let index = 0, invalid = false, readId = false, matches = false, repeatedVersion = false;
+  for (let m; (m = tokens.exec(text));) {
+    const token = m[0];
+    if (token === ',' && batch && stack.length === 1) {
+      index++;
+      invalid = matches = repeatedVersion = false;
+    } else if (token === '{' || token === '[') {
+      stack.push(token === '{' ? new Set() : null);
+    } else if (token === '}' || token === ']') {
+      if (invalid && stack.length === root) {
+        if (id === undefined) uncertain();
+        const message = batch ? body[index] : body;
+        if (matches && isObject(message) && !('method' in message) &&
+            (message.jsonrpc === '2.0' || repeatedVersion)) uncertain();
+      }
+      stack.pop();
+    } else if (token === '"') {
+      // Syntax is already valid, so an unescaped closing quote exists.
+      let end = tokens.lastIndex;
+      while (text[end] !== '"') end += text[end] === '\\' ? 2 : 1;
+      tokens.lastIndex = end + 1;
+      let next = end + 1;
+      while (next < text.length && /\s/.test(text[next])) next++;
+      if (text[next] === ':') {
+        const key: string = JSON.parse(text.slice(m.index, end + 1));
+        const keys = stack.at(-1)!;
+        if (keys.has(key)) {
+          invalid = true;
+          if (stack.length === root && key === 'jsonrpc') repeatedVersion = true;
+        }
+        keys.add(key);
+        readId = stack.length === root && key === 'id';
+        continue;
+      }
+    } else if (token !== ',') {
+      const number = Number(token);
+      if (!Number.isFinite(number)) invalid = true;
+      if (readId && number === id) {
+        matches = true;
+        if (!exactId(token, id)) invalid = true;
+      }
+    }
+    readId = false;
+  }
+  if (invalid && id === undefined) uncertain();
+}
+
+function parse(text: string, id?: number, httpError = 0): unknown {
+  let body: unknown;
+  try { body = JSON.parse(text); } catch { return undefined; }
+  // A failed HTTP request can only return an error. Preserve its status.
+  if (!httpError) checkFields(text, body, id);
+  return body;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -25,39 +101,70 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 // A server request like ping can share our numeric ID. Only consume replies.
 function reply(body: unknown, id: number, httpError: number) {
+  let receipt: Record<string, unknown> | undefined;
   for (const message of Array.isArray(body) ? body : [body]) {
     if (!isObject(message) || message.jsonrpc !== '2.0' || 'method' in message) continue;
     // The gateway can reject a whole request (e.g. HTTP 429) before
     // parsing the ID. Such an error can never complete a successful call.
     if (message.id !== id && !(httpError && message.id === null)) continue;
-    const { error, result } = message;
-    if ('error' in message) {
-      if (!('result' in message) && isObject(error) && typeof error.code === 'number' &&
-          Number.isInteger(error.code) && typeof error.message === 'string') {
-        throw new OdileError(httpError || error.code, error.message);
-      }
+    if (httpError) {
+      if (!('result' in message) && isObject(message.error) && typeof message.error.message === 'string' &&
+          Number.isInteger(message.error.code)) throw new OdileError(httpError, message.error.message);
       continue;
     }
-    if (httpError || !isObject(result)) continue;
-    if ('isError' in result && typeof result.isError !== 'boolean') {
-      throw new OdileError(-32603, 'Invalid MCP result. ' + caution);
+    // Examine all replies in this frame before accepting any of them.
+    if (receipt) uncertain();
+    receipt = message;
+  }
+  if (!receipt) return;
+  const { error, result } = receipt;
+  if ('error' in receipt) {
+    if ('result' in receipt || !isObject(error) || typeof error.code !== 'number' ||
+        !Number.isInteger(error.code) || typeof error.message !== 'string') uncertain();
+    throw new OdileError(error.code, error.message);
+  }
+  if (!isObject(result)) uncertain();
+  return toolResult(result);
+}
+
+function toolResult(result: Record<string, unknown>) {
+  if ('isError' in result && typeof result.isError !== 'boolean') {
+    throw new OdileError(-32603, 'Invalid MCP result. ' + caution);
+  }
+  const failed = result.isError === true;
+  const content = 'content' in result ? result.content : [];
+  if (!Array.isArray(content) || (!failed && !('structuredContent' in result) && !('content' in result))) uncertain();
+  const parts: string[] = [];
+  for (const part of content) {
+    if (!isObject(part) || typeof part.type !== 'string') {
+      throw new OdileError(-32603, 'Invalid MCP content. ' + caution);
     }
-    const failed = result.isError === true;
-    if (!failed && 'structuredContent' in result) return { value: result.structuredContent };
-    if (!failed && !Array.isArray(result.content)) continue;
-    const parts: string[] = [];
-    for (const part of Array.isArray(result.content) ? result.content : []) {
-      if (!isObject(part) || typeof part.type !== 'string') {
-        throw new OdileError(-32603, 'Invalid MCP content. ' + caution);
-      }
-      if (part.type !== 'text') continue;
-      if (typeof part.text !== 'string') throw new OdileError(-32603, 'Invalid MCP text. ' + caution);
-      parts.push(part.text);
-    }
-    const text = parts.join('\n');
-    const value = parse(text);
-    if (failed) return { value: refusal(parts, value, result.structuredContent) };
-    return { value: value === undefined ? text : value };
+    if (part.type !== 'text') continue;
+    if (typeof part.text !== 'string') throw new OdileError(-32603, 'Invalid MCP text. ' + caution);
+    parts.push(part.text);
+  }
+  const text = parts.join('\n');
+  const parsed = parse(text);
+  if (failed) return { value: refusal(parts, parsed, result.structuredContent) };
+  const value = 'structuredContent' in result ? result.structuredContent : parsed;
+  if (isObject(value)) checkOutcome(value, parsed, parts);
+  return { value: value === undefined ? text : value };
+}
+
+// A structured success must agree with explicit refusals in the text.
+// Text blocks can be one split JSON value or separate notes and JSON.
+function checkOutcome(value: Record<string, unknown>, parsed: unknown, parts: string[]) {
+  const successes = ['booked', 'ok', 'success'].filter(key => value[key] === true);
+  if (!successes.length) return;
+  function check(detail: unknown) {
+    if (!isObject(detail)) return;
+    if (typeof detail.error === 'string' && detail.error.trim()) uncertain();
+    if (successes.some(key => detail[key] === false)) uncertain();
+  }
+  check(value);
+  if (parsed !== value) check(parsed);
+  if (parsed === undefined && parts.length > 1) {
+    for (const part of parts) check(parse(part));
   }
 }
 
@@ -89,7 +196,7 @@ function eventParser() {
       line += chunk.slice(start, match.index);
       start = match.index + match[0].length;
       if (!line) {
-        if (data) yield parse(data);
+        if (data) yield data;
         data = '';
       } else if (line === 'data' || line.startsWith('data:')) {
         data += line.slice(5).replace(/^ /, '') + '\n';
@@ -136,8 +243,8 @@ async function readReply(response: Response, id: number, signal: AbortSignal): P
       // same chunk exceeds it. Flush an unterminated data line only at EOF.
       const chunk = done ? decoder.decode() : decoder.decode(value.subarray(0, remaining), { stream: true });
       if (stream) {
-        for (const body of events(done ? chunk + '\n\n' : chunk)) {
-          const match = reply(body, id, status);
+        for (const frame of events(done ? chunk + '\n\n' : chunk)) {
+          const match = reply(parse(frame, id, status), id, status);
           if (match) return match.value;
         }
       } else {
@@ -147,7 +254,7 @@ async function readReply(response: Response, id: number, signal: AbortSignal): P
       remaining -= value.byteLength;
       if (remaining < 0) throw new OdileError(status || -32603, 'MCP response exceeded 8 MiB. ' + caution);
     }
-    const body = parse(text);
+    const body = parse(text, id, status);
     const match = reply(body, id, status);
     if (match) return match.value;
     if (status) throw httpFailure(response, body, text);

@@ -250,3 +250,33 @@ test('a broken response never flushes a partial event or loses the HTTP error co
       !e.message.includes('internal fixture') && /check.*status/i.test(e.message));
   }
 });
+
+// 13 Dec 2026: a failed tool result is never a success (same rule as the Python packages 0.2.3).
+const failed = (...texts) => json({ jsonrpc: '2.0', id: 1, result: { isError: true, content: texts.map(text => ({ type: 'text', text })) } });
+
+test('a failed tool call keeps the server text and is never returned as a value', async () => {
+  const text = 'MCP error -32602: Input validation error: expected string, received undefined at number';
+  const client = createOdileClient({ fetch: async () => failed(text) });
+  await assert.rejects(client.call('find_business_agent', {}), e => e instanceof OdileError && e.code === -32603 &&
+    e.message.includes('received undefined at number') && e.message.includes('Check the action status before retrying.'));
+});
+
+test('a refusal that also claims a booking, success or task is refused', async () => {
+  for (const claim of ['"booked": true', '"ok": true', '"success": true', '"task": {"state": "completed"}']) {
+    const client = createOdileClient({ fetch: async () => failed(`{"error": "slot_taken", ${claim}}`) });
+    await assert.rejects(client.call('send_to_business', {}), e => e instanceof OdileError && e.message.includes('slot_taken'), claim);
+  }
+  const structured = createOdileClient({ fetch: async () => json({ jsonrpc: '2.0', id: 1, result: { isError: true, structuredContent: { booked: true } } }) });
+  await assert.rejects(structured.call('send_to_business', {}), e => e instanceof OdileError && e.code === -32603);
+});
+
+test('a Direct refusal is still returned as a value, and long or empty text is handled', async () => {
+  const refusal = createOdileClient({ fetch: async () => failed('{"error": "payment_required", "buy_url": "https://odilelabs.com/developers"}') });
+  assert.equal((await refusal.call('send_to_business', {})).error, 'payment_required');
+  const long = createOdileClient({ fetch: async () => failed('x'.repeat(2000)) });
+  await assert.rejects(long.call('x', {}), e => e.message.length < 600);
+  const empty = createOdileClient({ fetch: async () => failed() });
+  await assert.rejects(empty.call('x', {}), e => e.message.startsWith('MCP tool failed.') || e.message.includes('MCP tool failed.'));
+  const odd = createOdileClient({ fetch: async () => json({ jsonrpc: '2.0', id: 1, result: { isError: 'yes', content: [] } }) });
+  await assert.rejects(odd.call('x', {}), e => e.message.includes('Invalid MCP result'));
+});

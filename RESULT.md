@@ -1,3 +1,9 @@
+# Odile AI SDK tools 0.2.3 · release file ready, npm publish waits on the owner's one-time code
+
+2026-12-13 23:40 EST (Claude, release owner). Codex's 297a4b2 (explicit consent and a stable message_id before call_business and reach_business) plus one change: a failed tool result (`isError: true`) is never returned as a success. Direct's JSON refusals (an `error` string with the next step) still come back as values; any other failure, or a refusal that also claims `booked`, `ok`, `success` or a `task`, throws OdileError -32603 with the server's own words (flattened, max 500 characters). Same rule as langchain-odile and llama-index-tools-odile 0.2.3 and the Dify plugin 0.1.1. 65/65 tests; the three new tests fail on 297a4b2.
+
+---
+
 # Odile AI SDK tools 0.2.2 · published
 
 13 December 2026. On npm since about 16:00 EST: the published file equals the tested one (SHA-256 2915aefb700aa2a18d5f2616b44278f091ad28ceb9a0bf45d11c761be78f1840). Source `1ddb125` on `sdk-reach-13dec`. It carries the free-call wording and `reach_business` in the Direct profile (16 tools). npm staged the first upload; it went public after the owner approved it on npmjs.com. Clean-archive runs: 57/57 on Node 24.21.0 and 26.7.0.

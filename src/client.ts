@@ -39,10 +39,14 @@ function reply(body: unknown, id: number, httpError: number) {
       continue;
     }
     if (httpError || !isObject(result)) continue;
-    if ('structuredContent' in result) return { value: result.structuredContent };
-    if (!Array.isArray(result.content)) continue;
+    if ('isError' in result && typeof result.isError !== 'boolean') {
+      throw new OdileError(-32603, 'Invalid MCP result. ' + caution);
+    }
+    const failed = result.isError === true;
+    if (!failed && 'structuredContent' in result) return { value: result.structuredContent };
+    if (!failed && !Array.isArray(result.content)) continue;
     const parts: string[] = [];
-    for (const part of result.content) {
+    for (const part of Array.isArray(result.content) ? result.content : []) {
       if (!isObject(part) || typeof part.type !== 'string') {
         throw new OdileError(-32603, 'Invalid MCP content. ' + caution);
       }
@@ -52,8 +56,24 @@ function reply(body: unknown, id: number, httpError: number) {
     }
     const text = parts.join('\n');
     const value = parse(text);
+    if (failed) return { value: refusal(parts, value, result.structuredContent) };
     return { value: value === undefined ? text : value };
   }
+}
+
+// 13 Dec 2026, as langchain-odile and llama-index-tools-odile 0.2.3: a failed tool result is never a success. Direct's
+// JSON refusals (an error string with the next step: claim link, voice fallback, payment) come back as values; anything
+// else, or a refusal that also claims a booking, success or task, throws with the server's own words (max 500 characters).
+function refusal(parts: string[], parsed: unknown, structured: unknown): unknown {
+  const detail = parts.length ? parsed : structured;
+  if (isObject(detail) && typeof detail.error === 'string' && detail.error.trim() && !('task' in detail) &&
+      ['booked', 'ok', 'success'].every(key => detail[key] === undefined || detail[key] === false)) {
+    return detail;
+  }
+  let said = parts.length ? parts.join(' ') : (isObject(structured) && typeof structured.error === 'string' ? structured.error : '');
+  said = said.replace(/^\uFEFF/, '').split(/\s+/).filter(Boolean).join(' ');
+  if (said.length > 500) said = said.slice(0, 497) + '...';
+  throw new OdileError(-32603, said ? `MCP tool failed: ${said} ${caution}` : 'MCP tool failed. ' + caution);
 }
 
 // A CR ends the line immediately. Ignore the optional LF even if split

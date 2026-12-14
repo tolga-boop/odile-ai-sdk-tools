@@ -40,3 +40,15 @@ Baseline passed. The new regression failed on the previous call description. Nex
 The updated tests pass. The only catalog changes are the two descriptions returned by the public Direct server. Next, verify the clean archives, installed output and release steps.
 
 Finished locally at 861ad60 with clean archive checks. See RESULT.md for exact evidence, file digests and the remaining owner release step. No publication or PR update.
+
+## Direct SDK receipts, 14 December
+
+Started sdk-receipts-14dec from 717c0e3. GitHub main and the peeled v0.2.3 tag agree. The npm latest tarball matches the release file and its registry integrity. Baseline npm ci --offline and npm test --offline passed 65/65. Next, reproduce the four contradictory receipts reported on the bridge, then check adjacent frames, valid refusals and non-replay. Use node --test test/client.test.mjs after a build. Local package for owner review only.
+
+Before changing src/client.ts, node --test test/client.test.mjs on 717c0e3 gave 30 passing, 15 failing. Reproduced mixed result and error before success, overwritten result and ID, conflicting batch, escaped fields, invalid receipts and duplicated text JSON. The two new controls passed. Next, validate a whole frame before returning a receipt and keep the first completed event final. Re-run npm test --offline.
+
+The first patch validates matching JSON fields before trusting parsed values, checks every matching batch member, and rejects an invalid result even when another success follows. All 82 tests passed. The site check exited 0 after 2,309 checks with its 200-link warning. Next, review boundaries and compare fresh package installs on Node 24 and 26.
+
+Review reproduced two more false confirmations, a rounded numeric ID and a structured booking contradicted by a text refusal. A single object containing both error and booked true also failed. Three new tests failed before the fix. Exact decimal IDs, matching text and valid prose still work. All 86 tests passed, and a public find_business_agent lookup found Demo Bay Club. Next, compare installed packages against a loopback server on both Node versions and check the final archive.
+
+Completed locally at 45dbc22. A further failing test covered malformed content and refusal JSON in a separate text block. Final npm test --offline, clean archive and installed package each passed 88/88 on Node 24 and 26. The same synthetic inputs produced 28/32 false confirmations on 0.2.3 and 0/32 on 0.2.4. See RESULT.md for package verification, reproduction and release owner steps. No public release.

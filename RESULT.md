@@ -1,3 +1,37 @@
+# Odile AI SDK tools 0.2.4 · local release candidate
+
+2026-12-14 02:17 EST · Source `45dbc22` on `sdk-receipts-14dec`. The previous release is public. The npm latest file for 0.2.3 matched the owner's archive and the registry SHA-512. GitHub main and tag v0.2.3 both resolved to `717c0e3`. No publish, push, tag, Worker change or real booking in this run.
+
+## What changed
+
+A successful HTTP response can carry contradictory evidence about the same booking. The client now validates the matching JSON-RPC reply before reporting success. It checks duplicate fields including escaped names, numeric IDs that would round to another ID, repeated replies in the same batch, malformed results and conflicting success and refusal fields. It checks JSON text as well as structured results. An ambiguous receipt raises `OdileError(-32603)` with a request to check status. A completed stream event remains final. Valid explicit tool refusals keep the server's next step. Auth, consent, retry keys, request construction and the tool catalog are unchanged.
+
+## Evidence
+
+Four synthetic reply patterns were tested for each transport, client profile and Node version. They mixed a result with an error, repeated a result, repeated an ID, or returned a success and a refusal in one batch. The stream included a later success and never closed. This demonstrates client behavior with constructed replies. It does not establish a customer incident.
+
+| Transport | Public 0.2.3 false confirmations | Candidate 0.2.4 false confirmations |
+| --- | --- | --- |
+| JSON | 12/16 | 0/16 |
+| Held-open event stream | 16/16 | 0/16 |
+
+- Both packages passed every control for a good receipt, an actionable refusal and an RPC error. The loopback server recorded 112 POSTs for 112 invocations using one stable retry key across both profiles and releases. No automatic retries.
+- Baseline 65/65. The first regression run failed 15 tests. Review added three failures and a further test for malformed or separate text blocks. All 88 tests now pass on Node 24.21.0 and 26.7.0 in the worktree, clean Git archive and offline package install. Zero failures, cancellations and skips. TypeScript checks passed. Other runtimes were not tested.
+- 2,000 generated valid nested cases and 2,000 escaped duplicate cases passed on Node 26. The installed candidate found Demo Bay Club in both the default ten-tool and opt-in 16-tool profiles via read-only lookup. All business actions used fixtures.
+- 23 source and live references to the package, with unversioned installation instructions. Site check passed 2,309 checks with the 200-link warning. Public claims still describe 0.2.3.
+
+## Reproduce and release
+
+Run `npm ci --offline --ignore-scripts --no-audit --no-fund`, `npm test --offline` and `./node_modules/.bin/tsc --noEmit` from this worktree. The local comparison is `node ~/Developer/tools/sdk-receipts-14dec/checks/compare.mjs`. Its two installed packages use ai 7.0.159 and zod 4.6.7. The installed test run used the archive's tests and direct-profile.json copied beside the installed dist directory after the package comparison.
+
+Candidate `~/Developer/tools/sdk-receipts-14dec/odile-ai-sdk-tools-0.2.4.tgz` was packed from the clean source archive. All 13 files matched, 27,478 bytes compressed. SHA-256 `3f8758e618c31d0c9ca4cf4188711b2588e955bba83f3fdbe7270f8768803785`. Verify with `shasum -a 256 -c SHA256SUMS.txt` in that directory.
+
+The release owner should review the diff from 717c0e3 and check current npm and main before publishing. After the owner release, compare fresh registry bytes, verify an installed lookup, tag the exact source, align main, update the existing `direct-vercel-ai-sdk-package-1nov` claim and run site sync. Suggested claim addition after verification only — “Version 0.2.4 flags contradictory booking replies and asks the caller to check status before retrying.” Preserve the untracked RESULT.md in the old local main checkout.
+
+---
+
+## Earlier handoffs
+
 # Odile AI SDK tools 0.2.3 · release file ready, npm publish waits on the owner's one-time code
 
 2026-12-13 23:40 EST (Claude, release owner). Codex's 297a4b2 (explicit consent and a stable message_id before call_business and reach_business) plus one change: a failed tool result (`isError: true`) is never returned as a success. Direct's JSON refusals (an `error` string with the next step) still come back as values; any other failure, or a refusal that also claims `booked`, `ok`, `success` or a `task`, throws OdileError -32603 with the server's own words (flattened, max 500 characters). Same rule as langchain-odile and llama-index-tools-odile 0.2.3 and the Dify plugin 0.1.1. 65/65 tests; the three new tests fail on 297a4b2.

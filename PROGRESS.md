@@ -52,3 +52,17 @@ The first patch validates matching JSON fields before trusting parsed values, ch
 Review reproduced two more false confirmations, a rounded numeric ID and a structured booking contradicted by a text refusal. A single object containing both error and booked true also failed. Three new tests failed before the fix. Exact decimal IDs, matching text and valid prose still work. All 86 tests passed, and a public find_business_agent lookup found Demo Bay Club. Next, compare installed packages against a loopback server on both Node versions and check the final archive.
 
 Completed locally at 45dbc22. A further failing test covered malformed content and refusal JSON in a separate text block. Final npm test --offline, clean archive and installed package each passed 88/88 on Node 24 and 26. The same synthetic inputs produced 28/32 false confirmations on 0.2.3 and 0/32 on 0.2.4. See RESULT.md for package verification, reproduction and release owner steps. No public release.
+
+## 14 December · follow-up on split refusals
+
+Resumed ee03933. GitHub main and v0.2.3 still point to 717c0e3. npm latest is 0.2.3. The original local archive passes its saved SHA-256 check. Baseline npm ci --offline --ignore-scripts --no-audit --no-fund and npm test --offline passed 88/88. Next, test refusals split between notes and nonempty error objects in JSON and SSE. Keep historical records and valid prose. Use node --test test/client.test.mjs after building, then run npm test --offline. Local candidate only.
+
+On the initial package, node --test test/client.test.mjs passed 51 and failed 14. Both reported conflicts were confirmed in JSON and SSE. A nested history split between notes was incorrectly rejected. Next, check each complete document starting at a block boundary without interpreting its nested values as new receipts. Rebuild and run npm test --offline.
+
+Worktree suite passed 102/102. The document reader keeps nested history in its parent, respects strings and escapes, and bounds repeated work on incomplete notes. Positive results now check nonempty error objects. Next, inspect the diff and compare the two installed candidates on loopback for both profiles and transports. Run npm test --offline with Node 24 and 26 and verify hashes after packing a clean git archive.
+
+Independent review, confirmed offline. One padded BOM hid a split refusal and 1,000 incomplete prose notes tripped the first pass's rescan cap. Added three failing checks, 65/68 focused before the second change. Pair boundaries in one pass and limit overlapping attempts on malformed documents. Next, run both runtime suites, then check installed files and loopback behavior. Site sync succeeded on 2,311 checks with the 200-link warning.
+
+Source eb01e27 passed 105/105 in the worktree, clean Git archive and actual package install on Node 24.21.0 and 26.7.0. TypeScript passed. All 13 package files match. The replacement archive is in ~/Developer/tools/sdk-receipts-recheck-14dec, digest 11fb5c6f…54c1c. Next, exercise both installs with node checks/compare.mjs from that folder, confirm public lookup and write RESULT.md.
+
+Finished locally. See the first section of RESULT.md for the replacement digest, comparison and owner review. Each runtime went from 8/8 to 0/8 false confirmations on the two new fixtures, with 20/20 controls. All 84 loopback invocations used one request each. The earlier archive is superseded. No publication.

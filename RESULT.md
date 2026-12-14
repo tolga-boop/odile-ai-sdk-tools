@@ -1,4 +1,36 @@
-# Odile AI SDK tools 0.2.4 · local release candidate
+# Odile AI SDK tools 0.2.4 · revised local candidate
+
+2026-12-14 06:38 EST · Review source `eb01e27` on `sdk-receipts-14dec` against GitHub main `717c0e3`. Use only the replacement package below. The earlier file for `45dbc22` has the same version number and failed the new cases. npm latest is still 0.2.3, with the GitHub v0.2.3 tag pointing to main. No publication, push, tag or Worker release.
+
+**Owner review file**
+`~/Developer/tools/sdk-receipts-recheck-14dec/odile-ai-sdk-tools-0.2.4.tgz`
+SHA-256 `11fb5c6fb8fe019a3a8348ef424ab0cd0fcad31c8c0f1b71f94f6ede2d754c1c`
+28,047 bytes. All 13 files matched the clean build and the independent install.
+
+## Booking outcomes
+
+The client now rejects a confirmation paired with a refusal split across text blocks between notes, or with a nonempty error object. It returns error code `-32603` and asks the caller to check status. A valid receipt with an old refusal inside a history field remains valid. The reader pairs brackets outside quoted strings in one pass, then validates complete JSON documents at block boundaries. It caps work for overlapping malformed documents. Ordinary prose is left alone. It does not infer a refusal from natural language. The explicit `isError` path, request, consent, timeout and retry handling are unchanged.
+
+These observations come from an isolated HTTP server on loopback. The same two contradictory fixtures were tested over JSON and held-open event streams with each of the two SDK profiles. Each row shows the result **per runtime**, identical on Node 24.21.0 and 26.7.0. No actual booking, call, payment or customer incident was observed.
+
+| Installed file | False confirmations | Controls passed |
+| --- | --- | --- |
+| npm 0.2.3 | 8/8 | 20/20 |
+| First 0.2.4 · 45dbc22 | 8/8 | 16/20 |
+| Revised 0.2.4 · eb01e27 | 0/8 | 20/20 |
+
+The first candidate rejected all four valid split-history controls. The revision preserved these plus four other controls for each profile and transport, including an actionable refusal. Per runtime the server recorded 84 POSTs for 84 invocations, all with the same booking retry key. The previous four fixtures were tested separately, 14/16 false confirmations in public 0.2.3 and zero in the revision per runtime, 56 POSTs for 56 invocations.
+
+## Verification
+
+- Baseline 88/88. Before repair the focused suite failed 14 of 65 tests. Independent review prompted three more failing tests for whitespace before a byte order mark and 1,000 unfinished prose notes. I reproduced both findings before revising the implementation.
+- The final 105 tests passed in the worktree, a fresh Git archive of the build inputs and an isolated install on each runtime. No failures, cancellations or skips. Type checks passed. Peers tested were ai 7.0.159 and zod 4.6.7. No other peer or runtime versions were exercised.
+- On each runtime 594 generated examples of valid nested documents survived, and 528 conflicting replies were rejected. Only a read-only Demo Bay Club lookup went through the installed SDK against the public service, once per profile. Hosted Direct discovery matched all 10 default and 16 opt-in input schemas before client validation. Six default descriptions differ, including payment status guidance. The one opt-in wording difference explains the SDK's derived retry key. This patch changes no descriptions. Site sync passed 2,311 checks with the 200-link warning.
+- From the source directory run `npm ci --offline --ignore-scripts --no-audit --no-fund`, `npm test --offline`, and `./node_modules/.bin/tsc --noEmit`. The installed suite used `node --test test/*.test.mjs` with the archive tests and direct-profile.json copied beside the installed dist after file verification. In the replacement package directory run `shasum -a 256 -c SHA256SUMS.txt`, `node checks/compare.mjs`, `node checks/compare-original.mjs` and `node checks/matrix.mjs`. Those three scripts use local fixtures only.
+
+Before release recheck npm and GitHub and verify the replacement digest. After owner publication compare registry bytes, repeat the installed lookup, tag the exact source, align main without disturbing its untracked RESULT.md, refresh `direct-vercel-ai-sdk-package-1nov` and rerun sync. Leave the existing public version claim unchanged until then.
+
+## Superseded 0.2.4 evidence · do not publish the earlier archive
 
 2026-12-14 02:17 EST · Source `45dbc22` on `sdk-receipts-14dec`. The previous release is public. The npm latest file for 0.2.3 matched the owner's archive and the registry SHA-512. GitHub main and tag v0.2.3 both resolved to `717c0e3`. No publish, push, tag, Worker change or real booking in this run.
 
@@ -24,11 +56,7 @@ Four synthetic reply patterns were tested for each transport, client profile and
 
 Run `npm ci --offline --ignore-scripts --no-audit --no-fund`, `npm test --offline` and `./node_modules/.bin/tsc --noEmit` from this worktree. The local comparison is `node ~/Developer/tools/sdk-receipts-14dec/checks/compare.mjs`. Its two installed packages use ai 7.0.159 and zod 4.6.7. The installed test run used the archive's tests and direct-profile.json copied beside the installed dist directory after the package comparison.
 
-Candidate `~/Developer/tools/sdk-receipts-14dec/odile-ai-sdk-tools-0.2.4.tgz` was packed from the clean source archive. All 13 files matched, 27,478 bytes compressed. SHA-256 `3f8758e618c31d0c9ca4cf4188711b2588e955bba83f3fdbe7270f8768803785`. Verify with `shasum -a 256 -c SHA256SUMS.txt` in that directory.
-
-The release owner should review the diff from 717c0e3 and check current npm and main before publishing. After the owner release, compare fresh registry bytes, verify an installed lookup, tag the exact source, align main, update the existing `direct-vercel-ai-sdk-package-1nov` claim and run site sync. Suggested claim addition after verification only — “Version 0.2.4 flags contradictory booking replies and asks the caller to check status before retrying.” Preserve the untracked RESULT.md in the old local main checkout.
-
----
+Superseded file `~/Developer/tools/sdk-receipts-14dec/odile-ai-sdk-tools-0.2.4.tgz` was packed from the clean source archive. All 13 files matched, 27,478 bytes compressed. SHA-256 `3f8758e618c31d0c9ca4cf4188711b2588e955bba83f3fdbe7270f8768803785`. Verify with `shasum -a 256 -c SHA256SUMS.txt` in that directory.
 
 ## Earlier handoffs
 

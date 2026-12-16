@@ -100,7 +100,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 // A server request like ping can share our numeric ID. Only consume replies.
-function reply(body: unknown, id: number, httpError: number) {
+function reply(body: unknown, id: number, httpError: number, booking: boolean) {
   let receipt: Record<string, unknown> | undefined;
   for (const message of Array.isArray(body) ? body : [body]) {
     if (!isObject(message) || message.jsonrpc !== '2.0' || 'method' in message) continue;
@@ -124,10 +124,10 @@ function reply(body: unknown, id: number, httpError: number) {
     throw new OdileError(error.code, error.message);
   }
   if (!isObject(result)) uncertain();
-  return toolResult(result);
+  return toolResult(result, booking);
 }
 
-function toolResult(result: Record<string, unknown>) {
+function toolResult(result: Record<string, unknown>, booking: boolean) {
   if ('isError' in result && typeof result.isError !== 'boolean') {
     throw new OdileError(-32603, 'Invalid MCP result. ' + caution);
   }
@@ -147,7 +147,7 @@ function toolResult(result: Record<string, unknown>) {
   const parsed = parse(text);
   if (failed) return { value: refusal(parts, parsed, result.structuredContent) };
   const value = 'structuredContent' in result ? result.structuredContent : parsed;
-  if (isObject(value)) checkOutcome(value, parsed, parts);
+  checkOutcome(value, parsed, parts, booking);
   return { value: value === undefined ? text : value };
 }
 
@@ -193,6 +193,39 @@ function* textDocuments(parts: string[]) {
   }
 }
 
+// Hosted booking text can be chunked inside a token. Start only at block
+// boundaries and consume a complete document before considering its children.
+// Restart after malformed prose, charging overlapping scans to one shared cap.
+function* bookingDocuments(parts: string[]) {
+  let budget = MAX_BYTES * 2;
+  for (let start = 0; start < parts.length; start++) {
+    if (!/^\s*(?:\[|\{)/.test(parts[start])) continue;
+    let depth = 0, quoted = false, escaped = false;
+    scan: for (let end = start; end < parts.length; end++) {
+      const part = parts[end];
+      budget -= part.length + 1;
+      if (budget < 0) uncertain();
+      for (let i = 0; i < part.length; i++) {
+        const c = part[i];
+        if (escaped) escaped = false;
+        else if (quoted && c === '\\') escaped = true;
+        else if (c === '"') quoted = !quoted;
+        else if (!quoted && (c === '{' || c === '[')) depth++;
+        else if (!quoted && (c === '}' || c === ']') && --depth === 0) {
+          if (!part.slice(i + 1).trim()) {
+            const detail = parse(parts.slice(start, end + 1).join('').trim());
+            if (detail !== undefined) {
+              yield detail;
+              start = end;
+            }
+          }
+          break scan;
+        }
+      }
+    }
+  }
+}
+
 function hasError(error: unknown) {
   if (typeof error === 'string') return error.trim().length > 0;
   if (Array.isArray(error)) return error.length > 0;
@@ -200,18 +233,53 @@ function hasError(error: unknown) {
   return Boolean(error);
 }
 
-// A structured success must agree with explicit refusals in the text.
-function checkOutcome(value: Record<string, unknown>, parsed: unknown, parts: string[]) {
-  const successes = ['booked', 'ok', 'success'].filter(key => value[key] === true);
-  if (!successes.length) return;
+// Only Odile's hosted booking tools use this task format. Classify the
+// serialized request so a getter or toJSON cannot change the skill we check.
+function hostedBooking(baseUrl: string, body: string) {
+  let url: URL;
+  try { url = new URL(baseUrl); } catch { return false; }
+  if (url.origin !== 'https://odilelabs.com' || !/^\/mcp(?:\/direct)?\/?$/.test(url.pathname)) return false;
+  const skill = JSON.parse(body).params.arguments?.skill;
+  return skill === 'book' || skill === 'book_first_available';
+}
+
+function checkOutcome(value: unknown, parsed: unknown, parts: string[], booking: boolean) {
+  const successes = isObject(value) ? ['booked', 'ok', 'success'].filter(key => value[key] === true) : [];
+  if (!booking && !successes.length) return;
+  let confirmed = false, denied = false;
+  let bookingId: string | undefined;
+  function checkBooking(fields: Record<string, unknown>) {
+    if (fields.booked === true) {
+      confirmed = true;
+      const id = fields.booking_id;
+      if (typeof id === 'string' && id) {
+        if (bookingId && bookingId !== id) uncertain();
+        bookingId = id;
+      }
+    }
+    if (fields.booked === false || hasError(fields.error)) denied = true;
+  }
   function check(detail: unknown) {
     if (!isObject(detail)) return;
-    if (hasError(detail.error) || successes.some(key => detail[key] === false)) uncertain();
+    if (successes.length && (hasError(detail.error) || successes.some(key => detail[key] === false))) uncertain();
+    if (!booking) return;
+    // Only the first part of the current artifact carries the outcome.
+    // Completion alone can mean a fallback message was saved.
+    checkBooking(detail);
+    const task = detail.task;
+    if (isObject(task)) {
+      const state = isObject(task.status) && task.status.state;
+      if (typeof state === 'string' && state.startsWith('TASK_STATE_') && state !== 'TASK_STATE_COMPLETED') denied = true;
+      const artifact = Array.isArray(task.artifacts) && task.artifacts[0];
+      const data = Array.isArray(artifact?.parts) && artifact.parts[0]?.data;
+      if (isObject(data)) checkBooking(data);
+    }
+    if (confirmed && denied) uncertain();
   }
   check(value);
   if (parsed !== value) check(parsed);
   if (parsed === undefined) {
-    for (const detail of textDocuments(parts)) check(detail);
+    for (const detail of booking ? bookingDocuments(parts) : textDocuments(parts)) check(detail);
   }
 }
 
@@ -269,7 +337,7 @@ function httpFailure(response: Response, body: unknown, text: string) {
   return new OdileError(status, 'HTTP ' + status + (status === 401 ? '. Sign in to Direct.' : '. ' + caution));
 }
 
-async function readReply(response: Response, id: number, signal: AbortSignal): Promise<unknown> {
+async function readReply(response: Response, id: number, signal: AbortSignal, booking: boolean): Promise<unknown> {
   const status = response.ok ? 0 : response.status;
   const reader = response.body?.getReader();
   const cancel = () => { void reader?.cancel().catch(() => {}); };
@@ -291,7 +359,7 @@ async function readReply(response: Response, id: number, signal: AbortSignal): P
       const chunk = done ? decoder.decode() : decoder.decode(value.subarray(0, remaining), { stream: true });
       if (stream) {
         for (const frame of events(done ? chunk + '\n\n' : chunk)) {
-          const match = reply(parse(frame, id, status), id, status);
+          const match = reply(parse(frame, id, status), id, status, booking);
           if (match) return match.value;
         }
       } else {
@@ -302,7 +370,7 @@ async function readReply(response: Response, id: number, signal: AbortSignal): P
       if (remaining < 0) throw new OdileError(status || -32603, 'MCP response exceeded 8 MiB. ' + caution);
     }
     const body = parse(text, id, status);
-    const match = reply(body, id, status);
+    const match = reply(body, id, status, booking);
     if (match) return match.value;
     if (status) throw httpFailure(response, body, text);
     throw new OdileError(-32603, 'No matching JSON-RPC reply. ' + caution);
@@ -343,6 +411,8 @@ export function createOdileClient({
       }
       const id = nextId++;
       const signal = AbortSignal.timeout(timeoutMs);
+      const body = JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } });
+      const booking = name === 'send_to_business' && hostedBooking(baseUrl, body);
       const response = await fetch(baseUrl, {
         method: 'POST',
         redirect: 'manual',
@@ -351,10 +421,10 @@ export function createOdileClient({
           accept: 'application/json, text/event-stream',
           ...(apiKey !== undefined ? { Authorization: `Bearer ${apiKey}` } : {}),
         },
-        body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }),
+        body,
         signal,
       });
-      return readReply(response, id, signal);
+      return readReply(response, id, signal, booking);
     },
   };
 }

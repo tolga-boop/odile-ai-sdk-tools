@@ -12,7 +12,7 @@ import { odileTools } from 'odile-ai-sdk-tools';
 
 const { find_business_agent } = odileTools();
 const result = await generateText({
-  model, tools: { find_business_agent }, prompt: 'Find the business at +15615550123',
+  model, tools: { find_business_agent }, prompt: 'Look up the demo business at +15615295370',
 });
 console.log(result.text);
 ```
@@ -59,6 +59,13 @@ If a reply repeats a field, a batch contains two replies for the same call,
 or a booking confirmation conflicts with a refusal, the client throws an
 `OdileError` with code `-32603`. Treat the outcome as unknown. Check the
 booking before telling the customer it went through or trying again.
+
+For `book` and `book_first_available` on Odile's hosted endpoints, the client
+checks the current task in both structured and JSON text replies. It also
+flags confirmations that disagree on the booking ID. A completed task can
+mean Direct saved a message instead. Check `booked` in
+`task.artifacts[0].parts[0].data` and any `appointment_state` before
+confirming a time. A pending deposit can already have a booking ID.
 
 The client refuses redirects and never resends a request automatically.
 If the connection drops, a request times out, or the response exceeds 8 MiB

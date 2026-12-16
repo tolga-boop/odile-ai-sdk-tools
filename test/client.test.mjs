@@ -453,3 +453,159 @@ test('unmatched brackets in separate prose notes cannot exhaust the receipt chec
   assert.deepEqual(await offline(json(bookingReply(notes))), value);
   await assert.rejects(offline(json(bookingReply([...notes, '{"booked":', 'false}']))), protocolError);
 });
+
+const taskReceipt = (data, state = 'TASK_STATE_COMPLETED') => ({
+  task: { id: 'task-1', status: { state }, artifacts: [{ parts: [{ data, mediaType: 'application/json' }] }] },
+});
+const confirmedTask = taskReceipt({ booked: true, booking_id: 'slot-1' });
+const rejectedTask = taskReceipt({ booked: false, error: 'slot_taken' }, 'TASK_STATE_REJECTED');
+
+async function hostedSend(result, {
+  stream = false, baseUrl, name = 'send_to_business', args = { skill: 'book', message_id: 'stable' },
+} = {}) {
+  let posts = 0;
+  const client = createOdileClient({ baseUrl, fetch: async (_url, init) => {
+    const packet = JSON.parse(init.body);
+    assert.equal(init.method, 'POST');
+    assert.equal(packet.params.arguments.message_id, 'stable');
+    posts++;
+    const reply = { jsonrpc: '2.0', id: packet.id, result };
+    const other = envelope(rejectedTask, packet.id + 1);
+    return stream ? sse(event(other) + event(reply) + event(envelope(confirmedTask))) : json([other, reply]);
+  } });
+  try { return await client.call(name, args); }
+  finally { assert.equal(posts, 1); }
+}
+
+for (const stream of [false, true]) {
+  for (const skill of ['book', 'book_first_available']) {
+    test('hosted ' + skill + ' checks both task copies over ' + (stream ? 'SSE' : 'JSON'), async () => {
+      const options = { stream, args: { skill, message_id: 'stable' } };
+      for (const [first, second] of [[confirmedTask, rejectedTask], [rejectedTask, confirmedTask]]) {
+        const { result } = bookingReply([JSON.stringify(second)], first);
+        await assert.rejects(hostedSend(result, options), protocolError);
+      }
+      const same = bookingReply([JSON.stringify(confirmedTask)], confirmedTask);
+      assert.deepEqual(await hostedSend(same.result, options), confirmedTask);
+    });
+  }
+}
+
+for (const [label, detail] of [
+  ['nested false', taskReceipt({ booked: false })],
+  ['nested error', taskReceipt({ error: { code: 'slot_taken' } })],
+  ['flat false', { booked: false }],
+  ['flat error', { error: 'slot_taken' }],
+  ...['REJECTED', 'FAILED', 'CANCELED', 'INPUT_REQUIRED', 'WORKING'].map(state =>
+    [state, taskReceipt({}, 'TASK_STATE_' + state)]),
+]) {
+  test('a current ' + label + ' contradicts a hosted booking', async () => {
+    const parts = ['Receipt', ...JSON.stringify(detail, null, 2).split('\n'), 'End'];
+    const { result } = bookingReply(parts, confirmedTask);
+    await assert.rejects(hostedSend(result, { baseUrl: 'https://odilelabs.com/mcp/?test' }),
+      e => protocolError(e) && !/slot_taken|slot-1/.test(e.message));
+  });
+}
+
+test('hosted bookings check an internally inconsistent task and text-only receipts', async () => {
+  for (const value of [
+    taskReceipt({ booked: true, error: 'slot_taken' }),
+    taskReceipt({ booked: true }, 'TASK_STATE_REJECTED'),
+    { ...rejectedTask, booked: true },
+    { ...confirmedTask, booked: false },
+  ]) {
+    await assert.rejects(hostedSend({ structuredContent: value }), protocolError);
+    await assert.rejects(hostedSend({ content: [{ type: 'text', text: JSON.stringify(value) }] }), protocolError);
+  }
+  const { content } = bookingReply([JSON.stringify(rejectedTask), 'Note', JSON.stringify(confirmedTask)]).result;
+  await assert.rejects(hostedSend({ content }), protocolError);
+});
+
+test('the serialized booking skill controls validation even if the caller changes its arguments', async () => {
+  let serialized = 0;
+  const args = { skill: 'take_message', toJSON() {
+    serialized++;
+    return { skill: 'book', message_id: 'stable' };
+  } };
+  await assert.rejects(hostedSend(bookingReply([JSON.stringify(rejectedTask)], confirmedTask).result, { args }), protocolError);
+  assert.equal(serialized, 1);
+});
+
+test('fallback, deposit, reconciliation, earlier attempts and unrelated IDs are preserved', async () => {
+  for (const detail of [
+    taskReceipt({ booked: false, saved: true, fallback: 'take_message', tried: [{ error: 'unavailable' }] }),
+    taskReceipt({ booked: false, booking_id: 'slot-1', deposit_required: { amount_cents: 200 } }, 'TASK_STATE_INPUT_REQUIRED'),
+    taskReceipt({ booked: true, appointment_state: 'cancelled', state: 'confirmed' }),
+    taskReceipt({ booked: true, appointment_state: 'unknown', reconciliation: 'owner_notice_unconfirmed' }),
+    taskReceipt({ booked: true, tried: [{ booked: false }], error: {} }),
+    rejectedTask,
+    confirmedTask,
+  ]) {
+    const { result } = bookingReply(['History', '{"previous":', JSON.stringify(rejectedTask), '}',
+      'See example {"booked":false}.', JSON.stringify(detail)], detail);
+    assert.deepEqual(await hostedSend(result, { stream: true, args: { skill: 'book_first_available', message_id: 'stable' } }), detail);
+  }
+});
+
+test('explicit errors, unrelated tools and custom endpoints keep their existing semantics', async () => {
+  const refusal = { error: 'payment_required', next: 'check balance' };
+  const failed = bookingReply([JSON.stringify(refusal)], confirmedTask).result;
+  assert.deepEqual(await hostedSend({ ...failed, isError: true }), refusal);
+  const { result } = bookingReply([JSON.stringify(rejectedTask)], confirmedTask);
+  for (const options of [
+    { name: 'get_direct_payment' },
+    { args: { skill: 'cancel_booking', message_id: 'stable' } },
+    { baseUrl: 'https://offline.invalid/mcp/direct' },
+    { baseUrl: 'https://odilelabs.com/mcp/custom' },
+    { baseUrl: '/relative' },
+  ]) assert.deepEqual(await hostedSend(result, options), confirmedTask);
+});
+
+test('two confirmations for different booking IDs are ambiguous', async () => {
+  const different = taskReceipt({ booked: true, booking_id: 'slot-2' });
+  for (const copy of [different, { booked: true, booking_id: 'slot-2' }]) {
+    await assert.rejects(hostedSend(bookingReply([JSON.stringify(copy)], confirmedTask).result), protocolError);
+  }
+});
+
+test('later parts and artifacts cannot override the current result', async () => {
+  const detail = taskReceipt({ booked: true, booking_id: 'slot-1' });
+  const earlier = rejectedTask.task.artifacts[0];
+  detail.task.artifacts[0].parts.push(earlier.parts[0]);
+  detail.task.artifacts.push(earlier);
+  assert.deepEqual(await hostedSend(bookingReply([JSON.stringify(detail)], confirmedTask).result), confirmedTask);
+});
+
+test('a duplicate field in split task text cannot hide a refusal', async () => {
+  const parts = ['Receipt', '{"task":{"artifacts":[{"parts":[{"data":{"booked":false,',
+    '"bo\\u006fked":true}}]}]}}', 'End'];
+  await assert.rejects(hostedSend(bookingReply(parts, confirmedTask).result), protocolError);
+});
+
+for (const stream of [false, true]) {
+  for (const skill of ['book', 'book_first_available']) {
+    test(skill + ' checks every receipt cut including escaped strings, stream=' + stream, async () => {
+      const options = { stream, args: { skill, message_id: 'stable' } };
+      const refusal = taskReceipt({ note: 'A "}" [', booked: false });
+      for (const detail of [refusal, { history: [refusal] }]) {
+        const text = JSON.stringify(detail);
+        for (let i = 1; i < text.length; i++) {
+          const parts = ['Note', text.slice(0, i), '', text.slice(i), 'End'];
+          const call = hostedSend(bookingReply(parts, confirmedTask).result, options);
+          if (detail === refusal) await assert.rejects(call, protocolError);
+          else assert.deepEqual(await call, confirmedTask);
+        }
+      }
+    });
+  }
+}
+
+test('nested history stays historical when fragments also start at the inner object', async () => {
+  const parts = ['Note', '{"hist', 'ory":[', JSON.stringify(rejectedTask), ']}'];
+  assert.deepEqual(await hostedSend(bookingReply(parts, confirmedTask).result), confirmedTask);
+});
+
+test('malformed overlapping booking fragments fail closed within the scan budget', async () => {
+  const parts = Array(600).fill('[' + ' '.repeat(100));
+  await assert.rejects(hostedSend(bookingReply(parts, confirmedTask).result), protocolError);
+});

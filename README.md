@@ -19,6 +19,19 @@ console.log(result.text);
 
 Lookups need no API key. Give your assistant only the tools it needs.
 
+## Check a booking link before offering an appointment
+
+Already researching business websites? Read the optional comparison workflow from the installed toolkit. No wallet, model call or signup is needed to see the terms.
+
+```js
+import { odileTools } from 'odile-ai-sdk-tools'
+const { get_m2m_network } = odileTools()
+const network = await get_m2m_network.execute({}, {toolCallId: 'website-guide', messages: [], context: {}})
+console.log(network.tools.website_comparison.workflow_url)
+```
+
+[Try a free offline comparison](https://github.com/tolga-boop/odile-m2m-examples/blob/main/daily-audit.md) or reuse the page your job already fetched with ClawFetch. The separate, owner-approved host step costs 0.25 USDC per new audit. Set a site, cap and end date. Give the agent the read-only result so retries never need a wallet. A changed link calls for a fresh availability check.
+
 ## Direct profile
 
 Use `odileTools({ profile: 'direct', apiKey })` for the 16 tools listed by

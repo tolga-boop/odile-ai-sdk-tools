@@ -1,5 +1,8 @@
 # Odile Direct tools for the AI SDK
 
+**Watch one model for 30 days.** If your agent uses an AI model on every task, a rate change can affect the entire batch. [Compare model costs free](https://splitfetch.com/models) or [set up a SplitFetch budget watch](https://splitfetch.com/workspace?pkg=npm-odile-ai-sdk-tools#watchdog). A one-time $5 buys 100 credits for one watch. Review daily estimates in your workspace. Public rates only. No access to your bill, automatic blocking or renewal. The link identifies this package at checkout. Installing it sends no referral and starts no purchase.
+
+
 The default keeps the ten Odile Direct tools from 1 November 2026.
 
 ```sh
